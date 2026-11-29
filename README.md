@@ -39,8 +39,9 @@ Endpoint tersedia di prefix `/api`:
 - `GET /api/auth/me` mengembalikan user yang sedang login.
 - `POST /api/auth/logout` mencabut token yang sedang digunakan.
 - Rute terlindungi memakai header `Authorization: Bearer <token>`.
-- Peran dikelola oleh Spatie Permission; Gate `access-owner` dan `access-staff` memeriksa hak akses tanpa middleware role.
+- Peran dikelola oleh Spatie Permission; Gate `access-owner`, `access-staff`, dan `manage-orders` memeriksa hak akses tanpa middleware role.
 - Pengelolaan akun Kasir tersedia untuk Pemilik melalui `GET/POST /api/owner/cashiers`, `GET/PUT/PATCH/DELETE /api/owner/cashiers/{id}`. `DELETE` menonaktifkan akun dan mencabut seluruh token Kasir.
+- Pesanan tersedia melalui `GET /api/orders` dan `GET /api/orders/{id}` untuk Pemilik/Kasir, serta `POST /api/orders`, `PUT/PATCH /api/orders/{id}`, dan `DELETE /api/orders/{id}` khusus Kasir. DELETE mengubah status menjadi `dibatalkan` agar riwayat tetap tersimpan. `order_code` dibuat otomatis dan unik; `total` dihitung dari berat dikali harga per kg dan tidak menerima nilai dari klien. Halaman untuk mengecek pesanan tersedia di `/orders` setelah login.
 
 Pendaftaran Pemilik tersedia di `/register`. Pemulihan kata sandi tersedia di `/forgot-password` dan dikirim melalui email. Untuk pengiriman email sungguhan, atur `MAIL_MAILER=smtp` beserta host, port, username, password, dan pengirim email di environment server. Mailer `log` hanya menulis tautan reset ke log aplikasi.
 

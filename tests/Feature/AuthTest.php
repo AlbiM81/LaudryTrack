@@ -219,7 +219,8 @@ class AuthTest extends TestCase
     {
         $this->get(route('register'))
             ->assertOk()
-            ->assertSee('Daftar Pemilik');
+            ->assertSee('Daftar Pemilik')
+            ->assertSee('data-password-toggle', false);
 
         $this->get(route('password.request'))
             ->assertOk()
