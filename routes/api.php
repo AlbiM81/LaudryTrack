@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CashierAccountController;
+use App\Http\Controllers\OrderController;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
@@ -10,6 +11,20 @@ Route::post('/auth/login', [AuthController::class, 'login']);
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+    Route::middleware('can:access-staff')
+        ->prefix('orders')
+        ->name('orders.')
+        ->controller(OrderController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/{order}', 'show')->name('show');
+            Route::middleware('can:manage-orders')->group(function () {
+                Route::post('/', 'store')->name('store');
+                Route::match(['put', 'patch'], '/{order}', 'update')->name('update');
+                Route::delete('/{order}', 'destroy')->name('destroy');
+            });
+        });
 
     Route::middleware('can:access-owner')
         ->prefix('owner/cashiers')

@@ -32,13 +32,19 @@
 
         <div class="form-field">
             <label for="password">Kata sandi (minimal 8 karakter)</label>
-            <input id="password" name="password" type="password" autocomplete="new-password" required>
+            <div class="password-control">
+                <input id="password" name="password" type="password" autocomplete="new-password" required>
+                <button class="password-toggle" type="button" data-password-toggle="password" data-password-label="kata sandi" aria-label="Tampilkan kata sandi" aria-pressed="false">Lihat</button>
+            </div>
             @error('password') <p class="validation-error">{{ $message }}</p> @enderror
         </div>
 
         <div class="form-field">
             <label for="password_confirmation">Konfirmasi kata sandi</label>
-            <input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" required>
+            <div class="password-control">
+                <input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" required>
+                <button class="password-toggle" type="button" data-password-toggle="password_confirmation" data-password-label="konfirmasi kata sandi" aria-label="Tampilkan konfirmasi kata sandi" aria-pressed="false">Lihat</button>
+            </div>
         </div>
 
         <button class="button button-primary" type="submit">Buat akun Pemilik</button>

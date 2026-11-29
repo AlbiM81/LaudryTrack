@@ -1,5 +1,23 @@
 import './bootstrap';
 
+const tokenKey = 'laundrytrack.auth.token';
+
+document.querySelectorAll('[data-password-toggle]').forEach((button) => {
+    button.addEventListener('click', () => {
+        const input = document.getElementById(button.dataset.passwordToggle);
+
+        if (!(input instanceof HTMLInputElement)) {
+            return;
+        }
+
+        const isVisible = input.type === 'text';
+        input.type = isVisible ? 'password' : 'text';
+        button.textContent = isVisible ? 'Lihat' : 'Sembunyikan';
+        button.setAttribute('aria-label', `${isVisible ? 'Tampilkan' : 'Sembunyikan'} ${button.dataset.passwordLabel}`);
+        button.setAttribute('aria-pressed', String(!isVisible));
+    });
+});
+
 const loginForm = document.querySelector('#login-form');
 
 if (loginForm instanceof HTMLFormElement) {
@@ -9,7 +27,6 @@ if (loginForm instanceof HTMLFormElement) {
     const logoutError = document.querySelector('#logout-error');
     const submitButton = document.querySelector('#login-submit');
     const logoutButton = document.querySelector('#logout-button');
-    const tokenKey = 'laundrytrack.auth.token';
 
     const showError = (element, message) => {
         element.textContent = message;
@@ -124,4 +141,310 @@ if (loginForm instanceof HTMLFormElement) {
     });
 
     loadSession();
+}
+
+const ordersApp = document.querySelector('[data-orders-app]');
+
+if (ordersApp instanceof HTMLElement) {
+    const token = sessionStorage.getItem(tokenKey);
+    const feedback = ordersApp.querySelector('[data-orders-feedback]');
+    const userLabel = ordersApp.querySelector('[data-orders-user]');
+    const editor = ordersApp.querySelector('[data-order-editor]');
+    const form = ordersApp.querySelector('[data-order-form]');
+    const submitButton = ordersApp.querySelector('[data-order-submit]');
+    const cancelEditButton = ordersApp.querySelector('[data-order-cancel-edit]');
+    const ordersList = ordersApp.querySelector('[data-orders-list]');
+    const ordersCount = ordersApp.querySelector('[data-orders-count]');
+    const ordersSearch = ordersApp.querySelector('[data-orders-search]');
+    const statusFilter = ordersApp.querySelector('[data-orders-status-filter]');
+    const detailPanel = ordersApp.querySelector('[data-order-detail-panel]');
+    const detailContent = ordersApp.querySelector('[data-order-detail]');
+    const ownerNote = ordersApp.querySelector('[data-owner-note]');
+    const summaryTotal = ordersApp.querySelector('[data-summary-total]');
+    const summaryActive = ordersApp.querySelector('[data-summary-active]');
+    const summaryPending = ordersApp.querySelector('[data-summary-pending]');
+    let canManageOrders = false;
+    let editingOrderId = null;
+    let allOrders = [];
+
+    const showOrdersFeedback = (message, isError = false) => {
+        feedback.textContent = message;
+        feedback.classList.toggle('is-error', isError);
+        feedback.hidden = false;
+    };
+
+    const request = async (path, method = 'GET', body = null) => {
+        const headers = {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+        };
+        const options = { method, headers };
+
+        if (body !== null) {
+            headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(body);
+        }
+
+        const response = await fetch(path, options);
+        let payload = {};
+
+        try {
+            payload = await response.json();
+        } catch {
+            throw new Error('Server mengirim respons yang tidak dapat dibaca.');
+        }
+
+        if (response.status === 401) {
+            sessionStorage.removeItem(tokenKey);
+            window.location.assign('/login');
+            throw new Error('Sesi berakhir. Silakan masuk kembali.');
+        }
+
+        if (!response.ok) {
+            const validationMessage = Object.values(payload.errors ?? {})[0]?.[0];
+            throw new Error(validationMessage ?? payload.message ?? 'Permintaan gagal. Coba lagi.');
+        }
+
+        return payload;
+    };
+
+    const formatCurrency = (amount) => new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        maximumFractionDigits: 2,
+    }).format(Number(amount));
+
+    const createActionButton = (label, className, action) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `button button-secondary ${className}`;
+        button.textContent = label;
+        button.addEventListener('click', action);
+        return button;
+    };
+
+    const addCell = (row, value, label) => {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        cell.dataset.label = label;
+        row.append(cell);
+        return cell;
+    };
+
+    const resetOrderForm = () => {
+        form.reset();
+        editingOrderId = null;
+        submitButton.textContent = 'Simpan pesanan';
+        cancelEditButton.hidden = true;
+        ordersApp.querySelector('#order-form-title').textContent = 'Buat pesanan';
+    };
+
+    const showOrderDetail = async (id) => {
+        try {
+            const { data: order } = await request(`/api/orders/${id}`);
+            const fields = [
+                ['Kode order', order.order_code],
+                ['Pelanggan', order.customer_name],
+                ['Layanan', order.service_type],
+                ['Berat', `${order.weight_kg} kg`],
+                ['Harga per kg', formatCurrency(order.price_per_kg)],
+                ['Total', formatCurrency(order.total)],
+                ['Status', order.status],
+                ['Dibuat', new Date(order.created_at).toLocaleString('id-ID')],
+            ];
+            detailContent.replaceChildren();
+
+            fields.forEach(([label, value]) => {
+                const item = document.createElement('div');
+                const term = document.createElement('dt');
+                const description = document.createElement('dd');
+                item.className = 'order-detail-item';
+                term.textContent = label;
+                description.textContent = value;
+                item.append(term, description);
+                detailContent.append(item);
+            });
+
+            detailPanel.hidden = false;
+            detailPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } catch (error) {
+            showOrdersFeedback(error instanceof Error ? error.message : 'Detail pesanan gagal dimuat.', true);
+        }
+    };
+
+    const editOrder = async (id) => {
+        try {
+            const { data: order } = await request(`/api/orders/${id}`);
+            editingOrderId = order.id;
+            form.elements.customer_name.value = order.customer_name;
+            form.elements.service_type.value = order.service_type;
+            form.elements.weight_kg.value = order.weight_kg;
+            form.elements.price_per_kg.value = order.price_per_kg;
+            form.elements.status.value = order.status;
+            submitButton.textContent = 'Simpan perubahan';
+            cancelEditButton.hidden = false;
+            ordersApp.querySelector('#order-form-title').textContent = `Ubah ${order.order_code}`;
+            form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (error) {
+            showOrdersFeedback(error instanceof Error ? error.message : 'Pesanan gagal dimuat untuk diubah.', true);
+        }
+    };
+
+    const cancelOrder = async (order) => {
+        if (!window.confirm(`Batalkan pesanan ${order.order_code}? Riwayatnya tetap tersimpan.`)) {
+            return;
+        }
+
+        try {
+            const result = await request(`/api/orders/${order.id}`, 'DELETE');
+            showOrdersFeedback(result.message);
+            await loadOrders();
+        } catch (error) {
+            showOrdersFeedback(error instanceof Error ? error.message : 'Pesanan gagal dibatalkan.', true);
+        }
+    };
+
+    const renderOrders = (orders) => {
+        ordersList.replaceChildren();
+        ordersCount.textContent = `${orders.length} ditampilkan dari ${allOrders.length} pesanan`;
+
+        if (orders.length === 0) {
+            const row = document.createElement('tr');
+            const cell = document.createElement('td');
+            cell.className = 'orders-empty';
+            cell.colSpan = 7;
+            cell.textContent = allOrders.length === 0
+                ? 'Belum ada pesanan.'
+                : 'Tidak ada pesanan yang cocok dengan pencarian.';
+            row.append(cell);
+            ordersList.append(row);
+            return;
+        }
+
+        orders.forEach((order) => {
+            const row = document.createElement('tr');
+            addCell(row, order.order_code, 'Kode order');
+            addCell(row, order.customer_name, 'Pelanggan');
+            addCell(row, order.service_type, 'Layanan');
+            addCell(row, `${order.weight_kg} kg`, 'Berat');
+            addCell(row, formatCurrency(order.total), 'Total');
+
+            const statusCell = addCell(row, '', 'Status');
+            const statusBadge = document.createElement('span');
+            statusBadge.className = `order-status order-status-${order.status}`;
+            statusBadge.textContent = order.status;
+            statusCell.append(statusBadge);
+
+            const actionsCell = document.createElement('td');
+            actionsCell.dataset.label = 'Aksi';
+            const actions = document.createElement('div');
+            actions.className = 'orders-actions';
+            actions.append(createActionButton('Detail', 'order-action-detail', () => showOrderDetail(order.id)));
+
+            if (canManageOrders && order.status !== 'dibatalkan') {
+                actions.append(createActionButton('Ubah', 'order-action-edit', () => editOrder(order.id)));
+                actions.append(createActionButton('Batalkan', 'order-action-cancel', () => cancelOrder(order)));
+            }
+
+            actionsCell.append(actions);
+            row.append(actionsCell);
+            ordersList.append(row);
+        });
+    };
+
+    const updateSummary = () => {
+        summaryTotal.textContent = String(allOrders.length);
+        summaryActive.textContent = String(allOrders.filter((order) => (
+            order.status !== 'dibatalkan' && order.status !== 'diambil'
+        )).length);
+        summaryPending.textContent = String(allOrders.filter((order) => order.status === 'menunggu').length);
+    };
+
+    const applyOrderFilters = () => {
+        const searchTerm = ordersSearch.value.trim().toLocaleLowerCase('id-ID');
+        const selectedStatus = statusFilter.value;
+        const filteredOrders = allOrders.filter((order) => {
+            const matchesSearch = [
+                order.order_code,
+                order.customer_name,
+                order.service_type,
+            ].some((value) => value.toLocaleLowerCase('id-ID').includes(searchTerm));
+
+            return matchesSearch && (!selectedStatus || order.status === selectedStatus);
+        });
+
+        renderOrders(filteredOrders);
+    };
+
+    async function loadOrders() {
+        try {
+            const { data: orders } = await request('/api/orders');
+            allOrders = orders;
+            updateSummary();
+            applyOrderFilters();
+        } catch (error) {
+            showOrdersFeedback(error instanceof Error ? error.message : 'Daftar pesanan gagal dimuat.', true);
+        }
+    }
+
+    if (!token) {
+        window.location.assign('/login');
+    } else {
+        request('/api/auth/me')
+            .then(({ user }) => {
+                const roles = user.roles ?? [];
+                canManageOrders = roles.includes('KASIR') && !roles.includes('PEMILIK');
+                userLabel.textContent = `${user.name} · ${roles.join(', ')}`;
+                editor.hidden = !canManageOrders;
+                ownerNote.hidden = canManageOrders;
+                loadOrders();
+            })
+            .catch((error) => {
+                showOrdersFeedback(error instanceof Error ? error.message : 'Sesi tidak dapat diperiksa.', true);
+            });
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            submitButton.disabled = true;
+            const values = Object.fromEntries(new FormData(form).entries());
+            values.weight_kg = Number(values.weight_kg);
+            values.price_per_kg = Number(values.price_per_kg);
+
+            try {
+                const result = editingOrderId
+                    ? await request(`/api/orders/${editingOrderId}`, 'PATCH', values)
+                    : await request('/api/orders', 'POST', values);
+                resetOrderForm();
+                showOrdersFeedback(result.message);
+                await loadOrders();
+            } catch (error) {
+                showOrdersFeedback(error instanceof Error ? error.message : 'Pesanan gagal disimpan.', true);
+            } finally {
+                submitButton.disabled = false;
+            }
+        });
+
+        cancelEditButton.addEventListener('click', resetOrderForm);
+        ordersApp.querySelector('[data-orders-refresh]').addEventListener('click', loadOrders);
+        ordersSearch.addEventListener('input', applyOrderFilters);
+        statusFilter.addEventListener('change', applyOrderFilters);
+        ordersApp.querySelector('[data-order-detail-close]').addEventListener('click', () => {
+            detailPanel.hidden = true;
+        });
+        ordersApp.querySelector('[data-orders-logout]').addEventListener('click', async (event) => {
+            const button = event.currentTarget;
+            button.disabled = true;
+
+            try {
+                await request('/api/auth/logout', 'POST');
+            } catch (error) {
+                showOrdersFeedback(error instanceof Error ? error.message : 'Logout gagal.', true);
+                button.disabled = false;
+                return;
+            }
+
+            sessionStorage.removeItem(tokenKey);
+            window.location.assign('/login');
+        });
+    }
 }

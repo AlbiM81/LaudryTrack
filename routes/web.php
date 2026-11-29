@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'auth.login');
 Route::view('/login', 'auth.login')->name('login');
+Route::view('/orders', 'orders.index')->name('orders.page');
 
 Route::get('/register', [OwnerAccountController::class, 'create'])->name('register');
 Route::post('/register', [OwnerAccountController::class, 'store'])

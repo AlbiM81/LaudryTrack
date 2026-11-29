@@ -1,0 +1,155 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class OrderTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_orders_check_page_renders(): void
+    {
+        $this->get('/orders')
+            ->assertOk()
+            ->assertSee('data-orders-app', false)
+            ->assertSee('Daftar pesanan');
+    }
+
+    public function test_cashier_can_create_read_update_and_cancel_orders(): void
+    {
+        $cashier = User::factory()->create();
+
+        $created = $this->actingAs($cashier, 'sanctum')
+            ->postJson('/api/orders', [
+                'customer_name' => 'Budi',
+                'service_type' => 'Cuci Kering',
+                'weight_kg' => 2.5,
+                'price_per_kg' => 8000,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.customer_name', 'Budi')
+            ->assertJsonPath('data.total', '20000.00')
+            ->assertJsonPath('data.status', 'menunggu');
+
+        $orderId = $created->json('data.id');
+        $orderCode = $created->json('data.order_code');
+        $this->assertStringStartsWith('ORD-', $orderCode);
+        $this->assertDatabaseHas('orders', [
+            'id' => $orderId,
+            'order_code' => $orderCode,
+            'total' => '20000.00',
+        ]);
+
+        $this->getJson('/api/orders')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+        $this->getJson('/api/orders/'.$orderId)
+            ->assertOk()
+            ->assertJsonPath('data.order_code', $orderCode);
+
+        $this->patchJson('/api/orders/'.$orderId, [
+            'weight_kg' => 3,
+            'status' => 'diproses',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.total', '24000.00')
+            ->assertJsonPath('data.status', 'diproses')
+            ->assertJsonPath('data.order_code', $orderCode);
+
+        $this->deleteJson('/api/orders/'.$orderId)
+            ->assertOk()
+            ->assertJsonPath('data.status', 'dibatalkan');
+        $this->assertDatabaseHas('orders', [
+            'id' => $orderId,
+            'order_code' => $orderCode,
+            'status' => 'dibatalkan',
+        ]);
+        $this->patchJson('/api/orders/'.$orderId, ['customer_name' => 'Nama baru'])
+            ->assertUnprocessable();
+    }
+
+    public function test_order_codes_are_unique_and_total_is_calculated_by_the_server(): void
+    {
+        $cashier = User::factory()->create();
+        $payload = [
+            'customer_name' => 'Siti',
+            'service_type' => 'Cuci Setrika',
+            'weight_kg' => 1.25,
+            'price_per_kg' => 10000,
+            'total' => 1,
+            'order_code' => 'CUSTOM-CODE',
+        ];
+
+        $first = $this->actingAs($cashier, 'sanctum')
+            ->postJson('/api/orders', $payload)
+            ->assertCreated()
+            ->assertJsonPath('data.total', '12500.00');
+        $second = $this->postJson('/api/orders', $payload)->assertCreated();
+
+        $this->assertNotSame($first->json('data.order_code'), $second->json('data.order_code'));
+        $this->assertDatabaseCount('orders', 2);
+    }
+
+    public function test_only_staff_can_access_orders_and_invalid_order_values_are_rejected(): void
+    {
+        $this->getJson('/api/orders')->assertUnauthorized();
+        $this->postJson('/api/orders', [])->assertUnauthorized();
+
+        $ownerlessUser = User::factory()->create();
+        $ownerlessUser->syncRoles([]);
+
+        $this->actingAs($ownerlessUser, 'sanctum')
+            ->getJson('/api/orders')
+            ->assertForbidden();
+
+        $cashier = User::factory()->create();
+        $this->actingAs($cashier, 'sanctum')
+            ->postJson('/api/orders', [
+                'customer_name' => 'Budi',
+                'service_type' => 'Cuci Kering',
+                'weight_kg' => 0,
+                'price_per_kg' => 8000,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('weight_kg');
+    }
+
+    public function test_owner_can_read_orders_but_cannot_create_update_or_cancel_them(): void
+    {
+        $cashier = User::factory()->create();
+        $created = $this->actingAs($cashier, 'sanctum')
+            ->postJson('/api/orders', [
+                'customer_name' => 'Dina',
+                'service_type' => 'Cuci Kering',
+                'weight_kg' => 2,
+                'price_per_kg' => 7000,
+            ])
+            ->assertCreated();
+        $orderId = $created->json('data.id');
+
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+
+        $this->actingAs($owner, 'sanctum')
+            ->getJson('/api/orders')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+        $this->getJson('/api/orders/'.$orderId)->assertOk();
+        $this->postJson('/api/orders', [
+            'customer_name' => 'Tidak boleh',
+            'service_type' => 'Cuci',
+            'weight_kg' => 1,
+            'price_per_kg' => 1000,
+        ])->assertForbidden();
+        $this->patchJson('/api/orders/'.$orderId, ['status' => 'selesai'])->assertForbidden();
+        $this->deleteJson('/api/orders/'.$orderId)->assertForbidden();
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $orderId,
+            'status' => 'menunggu',
+        ]);
+    }
+}
