@@ -43,6 +43,12 @@ if (loginForm instanceof HTMLFormElement) {
         authenticatedView.hidden = false;
         authenticatedView.querySelector('[data-user-name]').textContent = user.name;
         authenticatedView.querySelector('[data-user-roles]').textContent = user.roles.join(' · ');
+        const isCashier = user.roles.includes('KASIR') && !user.roles.includes('PEMILIK');
+        authenticatedView.querySelector('[data-cashier-dashboard-link]').hidden = !isCashier;
+
+        if (isCashier) {
+            window.location.assign('/dashboard');
+        }
     };
 
     const readResponse = async (response) => {
@@ -439,6 +445,202 @@ if (ordersApp instanceof HTMLElement) {
                 await request('/api/auth/logout', 'POST');
             } catch (error) {
                 showOrdersFeedback(error instanceof Error ? error.message : 'Logout gagal.', true);
+                button.disabled = false;
+                return;
+            }
+
+            sessionStorage.removeItem(tokenKey);
+            window.location.assign('/login');
+        });
+    }
+}
+
+const cashierDashboard = document.querySelector('[data-cashier-dashboard]');
+
+if (cashierDashboard instanceof HTMLElement) {
+    const token = sessionStorage.getItem(tokenKey);
+    const feedback = cashierDashboard.querySelector('[data-cashier-feedback]');
+    const ordersList = cashierDashboard.querySelector('[data-cashier-orders]');
+    const countLabel = cashierDashboard.querySelector('[data-cashier-count]');
+    const nameLabel = cashierDashboard.querySelector('[data-cashier-name]');
+    const statusLabels = {
+        menunggu: 'Menunggu',
+        diproses: 'Diproses',
+        selesai: 'Selesai',
+        diambil: 'Diambil',
+    };
+    const nextStatuses = {
+        menunggu: ['diproses', '→ Diproses'],
+        diproses: ['selesai', '→ Selesai'],
+        selesai: ['diambil', 'Tandai diambil'],
+    };
+    let canManageOrders = false;
+
+    const showDashboardError = (message) => {
+        feedback.textContent = message;
+        feedback.hidden = false;
+    };
+
+    const request = async (path, method = 'GET', body = null) => {
+        const headers = {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+        };
+        const options = { method, headers };
+
+        if (body !== null) {
+            headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(body);
+        }
+
+        const response = await fetch(path, options);
+        let payload;
+
+        try {
+            payload = await response.json();
+        } catch {
+            throw new Error('Server mengirim respons yang tidak dapat dibaca.');
+        }
+
+        if (response.status === 401) {
+            sessionStorage.removeItem(tokenKey);
+            window.location.assign('/login');
+            throw new Error('Sesi berakhir. Silakan masuk kembali.');
+        }
+
+        if (!response.ok) {
+            const validationMessage = Object.values(payload.errors ?? {})[0]?.[0];
+            throw new Error(validationMessage ?? payload.message ?? 'Permintaan gagal. Coba lagi.');
+        }
+
+        return payload;
+    };
+
+    const addCell = (row, value, label) => {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        cell.dataset.label = label;
+        row.append(cell);
+        return cell;
+    };
+
+    const updateStats = (orders) => {
+        cashierDashboard.querySelector('[data-cashier-waiting]').textContent = String(
+            orders.filter((order) => order.status === 'menunggu').length,
+        );
+        cashierDashboard.querySelector('[data-cashier-processing]').textContent = String(
+            orders.filter((order) => order.status === 'diproses').length,
+        );
+        cashierDashboard.querySelector('[data-cashier-ready]').textContent = String(
+            orders.filter((order) => order.status === 'selesai').length,
+        );
+        cashierDashboard.querySelector('[data-cashier-picked]').textContent = String(
+            orders.filter((order) => order.status === 'diambil').length,
+        );
+    };
+
+    const renderOrders = (orders) => {
+        const activeOrders = orders.filter((order) => order.status !== 'dibatalkan' && order.status !== 'diambil');
+        ordersList.replaceChildren();
+        countLabel.textContent = `${activeOrders.length} pesanan aktif`;
+
+        if (activeOrders.length === 0) {
+            const row = document.createElement('tr');
+            const cell = document.createElement('td');
+            cell.className = 'cashier-empty';
+            cell.colSpan = 5;
+            cell.textContent = orders.length === 0 ? 'Belum ada pesanan.' : 'Tidak ada pesanan yang perlu diproses.';
+            row.append(cell);
+            ordersList.append(row);
+            return;
+        }
+
+        activeOrders.forEach((order) => {
+            const row = document.createElement('tr');
+            addCell(row, order.order_code, 'Kode');
+            addCell(row, order.customer_name, 'Pelanggan');
+            addCell(row, order.service_type, 'Layanan');
+
+            const statusCell = addCell(row, '', 'Status');
+            const statusBadge = document.createElement('span');
+            statusBadge.className = `cashier-status cashier-status-${order.status}`;
+            statusBadge.textContent = statusLabels[order.status] ?? order.status;
+            statusCell.append(statusBadge);
+
+            const actionsCell = document.createElement('td');
+            actionsCell.dataset.label = 'Aksi';
+            const nextStatus = nextStatuses[order.status];
+
+            if (nextStatus && canManageOrders) {
+                const button = document.createElement('button');
+                button.className = 'cashier-action';
+                button.type = 'button';
+                button.textContent = nextStatus[1];
+                button.addEventListener('click', async () => {
+                    button.disabled = true;
+
+                    try {
+                        await request(`/api/orders/${order.id}`, 'PATCH', { status: nextStatus[0] });
+                        await loadOrders();
+                    } catch (error) {
+                        showDashboardError(error instanceof Error ? error.message : 'Status pesanan gagal diperbarui.');
+                        button.disabled = false;
+                    }
+                });
+                actionsCell.append(button);
+            }
+
+            const ordersLink = document.createElement('a');
+            ordersLink.className = 'cashier-action';
+            ordersLink.href = '/orders';
+            ordersLink.textContent = 'Detail';
+            actionsCell.append(ordersLink);
+            row.append(actionsCell);
+            ordersList.append(row);
+        });
+    };
+
+    async function loadOrders() {
+        try {
+            const { data: orders } = await request('/api/orders');
+            updateStats(orders);
+            renderOrders(orders);
+            feedback.hidden = true;
+        } catch (error) {
+            showDashboardError(error instanceof Error ? error.message : 'Daftar pesanan gagal dimuat.');
+        }
+    }
+
+    if (!token) {
+        window.location.assign('/login');
+    } else {
+        request('/api/auth/me')
+            .then(({ user }) => {
+                const roles = user.roles ?? [];
+                canManageOrders = roles.includes('KASIR') && !roles.includes('PEMILIK');
+
+                if (!canManageOrders) {
+                    window.location.replace('/orders');
+                    return;
+                }
+
+                nameLabel.textContent = user.name;
+                cashierDashboard.querySelector('.cashier-profile span').textContent = 'Kasir';
+                loadOrders();
+            })
+            .catch((error) => {
+                showDashboardError(error instanceof Error ? error.message : 'Sesi tidak dapat diperiksa.');
+            });
+
+        cashierDashboard.querySelector('[data-cashier-refresh]').addEventListener('click', loadOrders);
+        cashierDashboard.querySelector('[data-cashier-logout]').addEventListener('click', async (event) => {
+            const button = event.currentTarget;
+            button.disabled = true;
+
+            try {
+                await request('/api/auth/logout', 'POST');
+            } catch (error) {
+                showDashboardError(error instanceof Error ? error.message : 'Logout gagal.');
                 button.disabled = false;
                 return;
             }

@@ -741,6 +741,373 @@ input {
     overflow-wrap: anywhere;
 }
 
+.cashier-page {
+    background: #f3efe7;
+    color: #192b3e;
+}
+
+.cashier-app {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    width: min(100% - 40px, 1440px);
+    min-height: calc(100vh - 40px);
+    margin: 20px auto;
+    border: 1px solid #e6dfd3;
+    background: #f5f1e9;
+    box-shadow: 0 8px 26px rgb(34 42 51 / 8%);
+}
+
+.cashier-sidebar {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 28px 14px 18px;
+    border-right: 1px solid #e6dfd3;
+    background: #eee8dc;
+}
+
+.cashier-brand {
+    margin: 0 10px 24px;
+    color: #173c69;
+    font-size: 1rem;
+    font-weight: 750;
+    text-decoration: none;
+}
+
+.cashier-nav {
+    display: grid;
+    gap: 5px;
+}
+
+.cashier-nav a {
+    padding: 9px 10px;
+    border-radius: 6px;
+    color: #294361;
+    font-size: 0.84rem;
+    text-decoration: none;
+}
+
+.cashier-nav a:hover {
+    background: rgb(255 255 255 / 55%);
+}
+
+.cashier-nav a.is-current {
+    background: #1d2c3b;
+    color: #fff;
+    font-weight: 650;
+}
+
+.cashier-profile {
+    display: grid;
+    gap: 4px;
+    margin-top: auto;
+    padding: 16px 10px 2px;
+    border-top: 1px solid #e2dacd;
+    font-size: 0.82rem;
+}
+
+.cashier-profile strong {
+    overflow-wrap: anywhere;
+}
+
+.cashier-profile span {
+    color: #6f7a84;
+    font-size: 0.76rem;
+}
+
+.cashier-logout {
+    width: fit-content;
+    margin-top: 8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #315681;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.78rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.cashier-logout:disabled {
+    cursor: wait;
+    opacity: 0.6;
+}
+
+.cashier-main {
+    width: min(100%, 1080px);
+    min-width: 0;
+    margin: 0 auto;
+    padding: 28px clamp(22px, 4vw, 50px) 42px;
+}
+
+.cashier-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.cashier-role {
+    display: inline-flex;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #294e7c;
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 750;
+    letter-spacing: 0.04em;
+}
+
+.cashier-heading h1 {
+    margin: 8px 0 0;
+    color: #192b3e;
+    font-size: clamp(1.7rem, 3vw, 2rem);
+    letter-spacing: -0.035em;
+}
+
+.cashier-heading p {
+    margin: 4px 0 0;
+    color: #6b7783;
+    font-size: 0.84rem;
+}
+
+.cashier-mobile-orders {
+    display: none;
+    color: #294e7c;
+    font-size: 0.86rem;
+    font-weight: 650;
+}
+
+.cashier-shortcuts {
+    display: grid;
+    grid-template-columns: 1.65fr 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 16px;
+}
+
+.cashier-shortcut {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 78px;
+    padding: 14px 16px;
+    border: 1px solid #e6dfd3;
+    border-radius: 8px;
+    background: #fbf8f2;
+    color: #192b3e;
+    text-decoration: none;
+    transition: border-color 150ms ease, transform 150ms ease;
+}
+
+.cashier-shortcut:hover {
+    transform: translateY(-1px);
+    border-color: #b6c4d2;
+}
+
+.cashier-shortcut strong {
+    font-size: 0.96rem;
+}
+
+.cashier-shortcut span {
+    margin-top: 6px;
+    color: #687583;
+    font-size: 0.76rem;
+}
+
+.cashier-shortcut-primary {
+    border-color: #294e7c;
+    background: #294e7c;
+    color: #fff;
+}
+
+.cashier-shortcut-primary:hover {
+    border-color: #203f66;
+}
+
+.cashier-shortcut-primary span {
+    color: #e2eaf3;
+}
+
+.cashier-feedback {
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border: 1px solid #edc7c3;
+    border-radius: 7px;
+    background: #fff6f4;
+    color: #a52a23;
+    font-size: 0.86rem;
+}
+
+.cashier-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-bottom: 14px;
+    border: 1px solid #e6dfd3;
+    border-radius: 8px;
+    background: #fbf8f2;
+}
+
+.cashier-stat {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    padding: 13px 16px;
+    border-right: 1px solid #e6dfd3;
+}
+
+.cashier-stat:last-child {
+    border-right: 0;
+}
+
+.cashier-stat span {
+    color: #687583;
+    font-size: 0.74rem;
+}
+
+.cashier-stat strong {
+    color: #192b3e;
+    font-size: 1.8rem;
+    line-height: 1.1;
+}
+
+.cashier-stat-picked strong {
+    color: #bc3025;
+}
+
+.cashier-queue {
+    overflow: hidden;
+    border: 1px solid #e6dfd3;
+    border-radius: 8px;
+    background: #fbf8f2;
+}
+
+.cashier-queue-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 16px 16px 10px;
+}
+
+.cashier-queue-heading h2 {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.cashier-queue-heading p {
+    margin: 5px 0 0;
+    color: #74808a;
+    font-size: 0.76rem;
+}
+
+.cashier-refresh {
+    padding: 7px 10px;
+    border: 1px solid #cbd4db;
+    border-radius: 6px;
+    background: #fff;
+    color: #294361;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.75rem;
+}
+
+.cashier-refresh:hover {
+    background: #f1f5f8;
+}
+
+.cashier-table-scroll {
+    overflow-x: auto;
+}
+
+.cashier-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.cashier-table th,
+.cashier-table td {
+    padding: 11px 13px;
+    border-bottom: 1px solid #eae4da;
+    vertical-align: middle;
+}
+
+.cashier-table th {
+    border-bottom-color: #aab3bb;
+    color: #617080;
+    font-size: 0.7rem;
+    font-weight: 650;
+}
+
+.cashier-table td {
+    color: #294361;
+    font-size: 0.78rem;
+}
+
+.cashier-table td:first-child {
+    color: #173c69;
+    font-weight: 650;
+}
+
+.cashier-status {
+    display: inline-flex;
+    padding: 3px 7px;
+    border-radius: 4px;
+    background: #e9edf0;
+    color: #405366;
+    font-size: 0.68rem;
+}
+
+.cashier-status-menunggu {
+    background: #f3e8d4;
+}
+
+.cashier-status-diproses {
+    background: #dce8f2;
+}
+
+.cashier-status-selesai {
+    background: #dcebdd;
+}
+
+.cashier-status-diambil {
+    background: #e8e4df;
+}
+
+.cashier-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.cashier-action {
+    padding: 5px 8px;
+    border: 1px solid #9faab4;
+    border-radius: 6px;
+    background: #fffdf9;
+    color: #23384d;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.7rem;
+}
+
+.cashier-action:hover:not(:disabled) {
+    background: #eef3f6;
+}
+
+.cashier-action:disabled {
+    cursor: wait;
+    opacity: 0.6;
+}
+
+.cashier-empty {
+    padding: 24px 12px !important;
+    color: #74808a !important;
+    text-align: center;
+}
+
 @media (max-width: 760px) {
     .login-layout {
         grid-template-columns: minmax(0, 1fr);
@@ -795,6 +1162,167 @@ input {
 
     .order-editor {
         max-width: none;
+    }
+}
+
+@media (max-width: 900px) {
+    .cashier-app {
+        grid-template-columns: 180px minmax(0, 1fr);
+        width: min(100% - 24px, 1440px);
+        min-height: calc(100vh - 24px);
+        margin: 12px auto;
+    }
+
+    .cashier-shortcuts {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .cashier-shortcut-primary {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 620px) {
+    .cashier-app {
+        display: block;
+        width: 100%;
+        min-height: 100vh;
+        margin: 0;
+        border: 0;
+    }
+
+    .cashier-sidebar {
+        display: block;
+        padding: 15px 18px 0;
+        border-right: 0;
+        border-bottom: 1px solid #e6dfd3;
+    }
+
+    .cashier-brand {
+        display: inline-block;
+        margin: 0 0 11px;
+    }
+
+    .cashier-nav {
+        display: flex;
+        overflow-x: auto;
+        gap: 4px;
+        padding-bottom: 10px;
+    }
+
+    .cashier-nav a {
+        flex: 0 0 auto;
+        padding: 8px 9px;
+        font-size: 0.76rem;
+    }
+
+    .cashier-profile {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 0;
+        padding: 8px 0 11px;
+        border-top: 0;
+    }
+
+    .cashier-main {
+        padding: 23px 16px 32px;
+    }
+
+    .cashier-heading h1 {
+        font-size: 1.65rem;
+    }
+
+    .cashier-mobile-orders {
+        display: inline;
+    }
+
+    .cashier-shortcuts {
+        grid-template-columns: 1fr 1fr;
+        gap: 9px;
+    }
+
+    .cashier-shortcut {
+        min-height: 74px;
+        padding: 12px;
+    }
+
+    .cashier-shortcut-primary {
+        grid-column: 1 / -1;
+    }
+
+    .cashier-shortcut strong {
+        font-size: 0.86rem;
+    }
+
+    .cashier-shortcut span {
+        font-size: 0.7rem;
+    }
+
+    .cashier-stat {
+        padding: 11px 10px;
+    }
+
+    .cashier-stat span {
+        font-size: 0.66rem;
+    }
+
+    .cashier-stat strong {
+        font-size: 1.45rem;
+    }
+
+    .cashier-table,
+    .cashier-table tbody {
+        display: block;
+        white-space: normal;
+    }
+
+    .cashier-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .cashier-table tbody tr {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        padding: 3px 0;
+        border-bottom: 1px solid #eae4da;
+    }
+
+    .cashier-table tbody td {
+        display: grid;
+        gap: 4px;
+        min-width: 0;
+        padding: 8px 12px;
+        border: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .cashier-table tbody td::before {
+        content: attr(data-label);
+        color: #82909b;
+        font-size: 0.63rem;
+        font-weight: 650;
+    }
+
+    .cashier-table tbody td:last-child {
+        grid-column: 1 / -1;
+    }
+
+    .cashier-table tbody td.cashier-empty {
+        display: block;
+        grid-column: 1 / -1;
+        padding: 20px 12px !important;
+    }
+
+    .cashier-table tbody td.cashier-empty::before {
+        content: none;
     }
 }
 

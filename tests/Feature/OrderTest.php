@@ -18,6 +18,16 @@ class OrderTest extends TestCase
             ->assertSee('Daftar pesanan');
     }
 
+    public function test_cashier_dashboard_page_renders(): void
+    {
+        $this->get('/dashboard')
+            ->assertOk()
+            ->assertSee('data-cashier-dashboard', false)
+            ->assertSee('Dashboard Kasir')
+            ->assertSee('Antrean kerja')
+            ->assertSee('Pesanan baru');
+    }
+
     public function test_cashier_can_create_read_update_and_cancel_orders(): void
     {
         $cashier = User::factory()->create();
