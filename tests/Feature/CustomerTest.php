@@ -1,0 +1,88 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Customer;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class CustomerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_staff_can_manage_customers(): void
+    {
+        $staff = User::factory()->create();
+
+        $created = $this->actingAs($staff, 'sanctum')
+            ->postJson('/api/customers', [
+                'name' => 'Siti Aminah',
+                'phone_number' => '+628123456789',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.name', 'Siti Aminah')
+            ->assertJsonPath('data.phone_number', '+628123456789');
+
+        $customerId = $created->json('data.id');
+
+        $this->getJson('/api/customers')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $customerId);
+
+        $this->getJson('/api/customers/'.$customerId)
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Siti Aminah');
+
+        $this->patchJson('/api/customers/'.$customerId, [
+            'name' => 'Siti A.',
+            'phone_number' => '08123456789',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Siti A.')
+            ->assertJsonPath('data.phone_number', '08123456789');
+
+        $this->deleteJson('/api/customers/'.$customerId)
+            ->assertOk()
+            ->assertJsonPath('message', 'Pelanggan berhasil dihapus.');
+
+        $this->assertDatabaseMissing('customers', ['id' => $customerId]);
+    }
+
+    public function test_customer_creation_requires_a_name_and_phone_number(): void
+    {
+        $staff = User::factory()->create();
+
+        $this->actingAs($staff, 'sanctum')
+            ->postJson('/api/customers', [
+                'name' => '',
+                'phone_number' => '',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['name', 'phone_number']);
+    }
+
+    public function test_customer_endpoints_require_staff_authentication(): void
+    {
+        $this->getJson('/api/customers')->assertUnauthorized();
+
+        $userWithoutStaffRole = User::factory()->create();
+        $userWithoutStaffRole->syncRoles([]);
+
+        $this->actingAs($userWithoutStaffRole, 'sanctum')
+            ->getJson('/api/customers')
+            ->assertForbidden();
+    }
+
+    public function test_customer_endpoints_return_not_found_for_unknown_customers(): void
+    {
+        $staff = User::factory()->create();
+
+        $this->actingAs($staff, 'sanctum')
+            ->getJson('/api/customers/999999')
+            ->assertNotFound();
+
+        $this->assertSame(0, Customer::count());
+    }
+}

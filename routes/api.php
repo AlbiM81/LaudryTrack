@@ -2,7 +2,11 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CashierAccountController;
+<<<<<<< HEAD
 use App\Http\Controllers\OrderController;
+=======
+use App\Http\Controllers\CustomerController;
+>>>>>>> 90d150bfe1c825bc2b777807af9fed71ab7c30f9
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
@@ -13,6 +17,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout']);
 
     Route::middleware('can:access-staff')
+<<<<<<< HEAD
         ->prefix('orders')
         ->name('orders.')
         ->controller(OrderController::class)
@@ -24,6 +29,17 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::match(['put', 'patch'], '/{order}', 'update')->name('update');
                 Route::delete('/{order}', 'destroy')->name('destroy');
             });
+=======
+        ->prefix('customers')
+        ->name('customers.')
+        ->controller(CustomerController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{customer}', 'show')->name('show');
+            Route::match(['put', 'patch'], '/{customer}', 'update')->name('update');
+            Route::delete('/{customer}', 'destroy')->name('destroy');
+>>>>>>> 90d150bfe1c825bc2b777807af9fed71ab7c30f9
         });
 
     Route::middleware('can:access-owner')
