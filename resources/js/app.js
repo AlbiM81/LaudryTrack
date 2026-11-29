@@ -43,10 +43,14 @@ if (loginForm instanceof HTMLFormElement) {
         authenticatedView.hidden = false;
         authenticatedView.querySelector('[data-user-name]').textContent = user.name;
         authenticatedView.querySelector('[data-user-roles]').textContent = user.roles.join(' · ');
+        const isOwner = user.roles.includes('PEMILIK');
         const isCashier = user.roles.includes('KASIR') && !user.roles.includes('PEMILIK');
+        authenticatedView.querySelector('[data-owner-dashboard-link]').hidden = !isOwner;
         authenticatedView.querySelector('[data-cashier-dashboard-link]').hidden = !isCashier;
 
-        if (isCashier) {
+        if (isOwner) {
+            window.location.assign('/owner-dashboard');
+        } else if (isCashier) {
             window.location.assign('/dashboard');
         }
     };
@@ -611,6 +615,271 @@ if (cashierDashboard instanceof HTMLElement) {
         }
     }
 
+    const ownerDashboard = document.querySelector('[data-owner-dashboard]');
+
+    if (ownerDashboard instanceof HTMLElement) {
+        const token = sessionStorage.getItem(tokenKey);
+        const feedback = ownerDashboard.querySelector('[data-owner-feedback]');
+        const ordersTable = ownerDashboard.querySelector('[data-owner-orders]');
+        const usersTable = ownerDashboard.querySelector('[data-owner-users]');
+        const chart = ownerDashboard.querySelector('[data-owner-chart]');
+
+        const request = async (path, method = 'GET') => {
+            const response = await fetch(path, {
+                method,
+                headers: {
+                    Accept: 'application/json',
+                    Authorization: `Bearer ${token}`,
+                },
+            });
+            let payload;
+
+            try {
+                payload = await response.json();
+            } catch {
+                throw new Error('Server mengirim respons yang tidak dapat dibaca.');
+            }
+
+            if (response.status === 401) {
+                sessionStorage.removeItem(tokenKey);
+                window.location.assign('/login');
+                throw new Error('Sesi berakhir. Silakan masuk kembali.');
+            }
+
+            if (!response.ok) {
+                throw new Error(payload.message ?? 'Permintaan gagal. Coba lagi.');
+            }
+
+            return payload;
+        };
+
+        const addCell = (row, value, label) => {
+            const cell = document.createElement('td');
+            cell.textContent = value;
+            cell.dataset.label = label;
+            row.append(cell);
+            return cell;
+        };
+
+        const showOwnerErrors = (messages) => {
+            feedback.textContent = messages.join(' ');
+            feedback.hidden = messages.length === 0;
+        };
+
+        const formatCurrency = (amount) => new Intl.NumberFormat('id-ID', {
+            style: 'currency',
+            currency: 'IDR',
+            maximumFractionDigits: 0,
+        }).format(amount);
+
+        const formatDate = (value) => {
+            const date = new Date(value);
+
+            if (Number.isNaN(date.getTime())) {
+                return '—';
+            }
+
+            return new Intl.DateTimeFormat('id-ID', {
+                day: 'numeric',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+            }).format(date);
+        };
+
+        const isActiveOrder = (order) => order.status !== 'diambil' && order.status !== 'dibatalkan';
+        const isAttentionOrder = (order) => order.status === 'menunggu' || order.status === 'diproses';
+
+        const renderChart = (orders) => {
+            const today = new Date();
+            const days = Array.from({ length: 7 }, (_, index) => {
+                const date = new Date(today);
+                date.setHours(0, 0, 0, 0);
+                date.setDate(today.getDate() - (6 - index));
+                const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+                const count = orders.filter((order) => {
+                    const createdAt = new Date(order.created_at);
+
+                    return !Number.isNaN(createdAt.getTime())
+                        && createdAt.getFullYear() === date.getFullYear()
+                        && createdAt.getMonth() === date.getMonth()
+                        && createdAt.getDate() === date.getDate();
+                }).length;
+
+                return {
+                    key,
+                    label: new Intl.DateTimeFormat('id-ID', { weekday: 'short' }).format(date),
+                    count,
+                };
+            });
+            const maximum = Math.max(1, ...days.map((day) => day.count));
+            chart.replaceChildren();
+
+            days.forEach((day) => {
+                const column = document.createElement('div');
+                const bar = document.createElement('span');
+                const label = document.createElement('span');
+                column.className = 'owner-chart-day';
+                column.setAttribute('aria-label', `${day.key}: ${day.count} pesanan`);
+                bar.className = 'owner-chart-bar';
+                bar.style.height = `${Math.max(6, (day.count / maximum) * 100)}%`;
+                bar.title = `${day.count} pesanan`;
+                label.className = 'owner-chart-label';
+                label.textContent = day.label;
+                column.append(bar, label);
+                chart.append(column);
+            });
+        };
+
+        const renderOrders = (orders) => {
+            const activeOrders = orders.filter(isActiveOrder);
+            const attentionOrders = activeOrders
+                .filter(isAttentionOrder)
+                .sort((left, right) => new Date(left.created_at) - new Date(right.created_at));
+            const lastSevenDays = new Date();
+            lastSevenDays.setHours(0, 0, 0, 0);
+            lastSevenDays.setDate(lastSevenDays.getDate() - 6);
+            const recentOrders = orders.filter((order) => {
+                const createdAt = new Date(order.created_at);
+
+                return !Number.isNaN(createdAt.getTime()) && createdAt >= lastSevenDays;
+            });
+            const activeValue = activeOrders.reduce((sum, order) => sum + Number(order.total), 0);
+
+            ownerDashboard.querySelector('[data-owner-attention]').textContent = String(attentionOrders.length);
+            ownerDashboard.querySelector('[data-owner-active]').textContent = String(activeOrders.length);
+            ownerDashboard.querySelector('[data-owner-week]').textContent = String(recentOrders.length);
+            ownerDashboard.querySelector('[data-owner-value]').textContent = formatCurrency(activeValue);
+
+            const alert = ownerDashboard.querySelector('[data-owner-alert]');
+            alert.hidden = attentionOrders.length === 0;
+            ownerDashboard.querySelector('[data-owner-alert-text]').textContent = attentionOrders.length > 0
+                ? `${attentionOrders.length} pesanan masih menunggu atau diproses. Prioritaskan pesanan yang masuk paling lama.`
+                : '';
+
+            ordersTable.replaceChildren();
+            ownerDashboard.querySelector('[data-owner-orders-count]').textContent =
+                `${attentionOrders.length} pesanan menunggu atau diproses`;
+
+            if (attentionOrders.length === 0) {
+                const row = document.createElement('tr');
+                const cell = document.createElement('td');
+                cell.className = 'owner-empty';
+                cell.colSpan = 5;
+                cell.textContent = 'Tidak ada pesanan yang perlu perhatian.';
+                row.append(cell);
+                ordersTable.append(row);
+            } else {
+                attentionOrders.slice(0, 8).forEach((order) => {
+                    const row = document.createElement('tr');
+                    addCell(row, order.order_code, 'Kode');
+                    addCell(row, order.customer_name, 'Pelanggan');
+
+                    const statusCell = addCell(row, '', 'Status');
+                    const status = document.createElement('span');
+                    status.className = `owner-order-status owner-order-status-${order.status}`;
+                    status.textContent = order.status === 'menunggu' ? 'Menunggu' : 'Diproses';
+                    statusCell.append(status);
+
+                    addCell(row, order.service_type, 'Layanan');
+                    addCell(row, formatDate(order.created_at), 'Waktu masuk');
+                    ordersTable.append(row);
+                });
+            }
+
+            renderChart(recentOrders);
+        };
+
+        const renderUsers = (users) => {
+            const activeUsers = users.filter((user) => user.is_active).length;
+            ownerDashboard.querySelector('[data-owner-users-count]').textContent =
+                `${activeUsers} aktif dari ${users.length} akun kasir`;
+            usersTable.replaceChildren();
+
+            if (users.length === 0) {
+                const row = document.createElement('tr');
+                const cell = document.createElement('td');
+                cell.className = 'owner-empty';
+                cell.colSpan = 3;
+                cell.textContent = 'Belum ada akun kasir.';
+                row.append(cell);
+                usersTable.append(row);
+                return;
+            }
+
+            users.forEach((user) => {
+                const row = document.createElement('tr');
+                addCell(row, user.name, 'Nama');
+                addCell(row, user.username, 'Username');
+                const statusCell = addCell(row, '', 'Status akun');
+                const status = document.createElement('span');
+                status.className = `owner-user-status ${user.is_active ? 'owner-user-active' : 'owner-user-inactive'}`;
+                status.textContent = user.is_active ? 'Aktif' : 'Nonaktif';
+                statusCell.append(status);
+                usersTable.append(row);
+            });
+        };
+
+        const loadOwnerData = async () => {
+            const results = await Promise.allSettled([
+                request('/api/orders'),
+                request('/api/owner/cashiers'),
+            ]);
+            const errors = [];
+
+            if (results[0].status === 'fulfilled') {
+                renderOrders(results[0].value.data);
+            } else {
+                errors.push(`Pesanan gagal dimuat: ${results[0].reason instanceof Error ? results[0].reason.message : 'Terjadi kesalahan.'}`);
+            }
+
+            if (results[1].status === 'fulfilled') {
+                renderUsers(results[1].value.data);
+            } else {
+                errors.push(`Pengguna gagal dimuat: ${results[1].reason instanceof Error ? results[1].reason.message : 'Terjadi kesalahan.'}`);
+            }
+
+            showOwnerErrors(errors);
+        };
+
+        if (!token) {
+            window.location.assign('/login');
+        } else {
+            request('/api/auth/me')
+                .then(({ user }) => {
+                    const roles = user.roles ?? [];
+
+                    if (!roles.includes('PEMILIK')) {
+                        window.location.replace(roles.includes('KASIR') ? '/dashboard' : '/login');
+                        return;
+                    }
+
+                    ownerDashboard.querySelector('[data-owner-name]').textContent = user.name;
+                    loadOwnerData();
+                })
+                .catch((error) => {
+                    showOwnerErrors([error instanceof Error ? error.message : 'Sesi tidak dapat diperiksa.']);
+                });
+
+            ownerDashboard.querySelector('[data-owner-refresh]').addEventListener('click', loadOwnerData);
+            ownerDashboard.querySelector('[data-owner-logout]').addEventListener('click', async (event) => {
+                const button = event.currentTarget;
+                button.disabled = true;
+
+                try {
+                    await request('/api/auth/logout', 'POST');
+                } catch (error) {
+                    showOwnerErrors([error instanceof Error ? error.message : 'Logout gagal.']);
+                    button.disabled = false;
+                    return;
+                }
+
+                sessionStorage.removeItem(tokenKey);
+                window.location.assign('/login');
+            });
+        }
+    }
+
     if (!token) {
         window.location.assign('/login');
     } else {
@@ -620,7 +889,10 @@ if (cashierDashboard instanceof HTMLElement) {
                 canManageOrders = roles.includes('KASIR') && !roles.includes('PEMILIK');
 
                 if (!canManageOrders) {
-                    window.location.replace('/orders');
+                    const destination = roles.includes('PEMILIK')
+                        ? '/owner-dashboard'
+                        : roles.includes('KASIR') ? '/dashboard' : '/login';
+                    window.location.replace(destination);
                     return;
                 }
 

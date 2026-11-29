@@ -28,6 +28,16 @@ class OrderTest extends TestCase
             ->assertSee('Pesanan baru');
     }
 
+    public function test_owner_dashboard_page_renders(): void
+    {
+        $this->get('/owner-dashboard')
+            ->assertOk()
+            ->assertSee('data-owner-dashboard', false)
+            ->assertSee('Dashboard Pemilik')
+            ->assertSee('Pesanan perlu perhatian')
+            ->assertSee('Akun kasir');
+    }
+
     public function test_cashier_can_create_read_update_and_cancel_orders(): void
     {
         $cashier = User::factory()->create();
