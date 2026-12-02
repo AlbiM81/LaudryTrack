@@ -15,7 +15,7 @@
                 <a class="is-current" href="#dashboard" aria-current="page" data-dashboard-view-link="dashboard">Dashboard</a>
                 <a href="#orders" data-dashboard-view-link="orders">Pesanan</a>
                 <a href="#owner-orders">Pesanan perlu perhatian</a>
-                <span aria-disabled="true" title="Fitur layanan belum tersedia">Layanan</span>
+                <a href="#services" data-dashboard-view-link="services">Layanan</a>
                 <span aria-disabled="true" title="Laporan belum tersedia">Laporan</span>
                 <a href="#owner-users">Pengguna</a>
             </nav>
@@ -35,7 +35,7 @@
                     <p>Pantau pesanan dan kelola usaha</p>
                 </div>
                 <div class="owner-heading-actions">
-                    <button class="owner-button" type="button" disabled title="Fitur layanan belum tersedia">Kelola layanan</button>
+                    <a class="owner-button" href="#services" data-dashboard-view-link="services">Kelola layanan</a>
                     <a class="owner-button" href="#owner-users">Kelola pengguna</a>
                 </div>
             </header>
@@ -131,6 +131,7 @@
             </div>
 
             @include('orders._panel', ['embedded' => true])
+            @include('services._panel')
         </main>
     </div>
 </body>
