@@ -2,6 +2,77 @@ import './bootstrap';
 
 const tokenKey = 'laundrytrack.auth.token';
 
+const publicTrackingForm = document.querySelector('[data-public-tracking-form]');
+
+if (publicTrackingForm instanceof HTMLFormElement) {
+    const trackingCode = publicTrackingForm.querySelector('#tracking-code');
+    const submitButton = publicTrackingForm.querySelector('[data-tracking-submit]');
+    const feedback = document.querySelector('[data-tracking-feedback]');
+    const result = document.querySelector('[data-tracking-result]');
+    const statusLabels = {
+        menunggu: 'Menunggu',
+        diproses: 'Diproses',
+        selesai: 'Selesai',
+        diambil: 'Diambil',
+        dibatalkan: 'Dibatalkan',
+    };
+    const progressStatuses = ['menunggu', 'diproses', 'selesai', 'diambil'];
+
+    publicTrackingForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        feedback.hidden = true;
+        result.hidden = true;
+        submitButton.disabled = true;
+
+        try {
+            const response = await fetch(`/api/public/orders/${encodeURIComponent(trackingCode.value.trim())}`, {
+                headers: { Accept: 'application/json' },
+            });
+            let payload;
+
+            try {
+                payload = await response.json();
+            } catch {
+                throw new Error('Server mengirim respons yang tidak dapat dibaca.');
+            }
+
+            if (!response.ok) {
+                throw new Error(payload.message ?? 'Pesanan gagal ditemukan.');
+            }
+
+            const order = payload.data;
+            const currentStatus = statusLabels[order.status];
+            if (!currentStatus) {
+                throw new Error('Status pesanan tidak dikenali.');
+            }
+
+            result.querySelector('[data-tracking-code]').textContent = order.order_code;
+            result.querySelector('[data-tracking-status]').textContent = currentStatus;
+            result.querySelector('[data-tracking-status]').dataset.status = order.status;
+            result.querySelector('[data-tracking-service]').textContent = order.service_type;
+            result.dataset.status = order.status;
+
+            const progress = result.querySelector('[data-tracking-progress]');
+            const cancelledNote = result.querySelector('[data-tracking-cancelled]');
+            const currentIndex = progressStatuses.indexOf(order.status);
+            progress.hidden = order.status === 'dibatalkan';
+            cancelledNote.hidden = order.status !== 'dibatalkan';
+            progress.querySelectorAll('[data-tracking-step]').forEach((step) => {
+                const stepIndex = progressStatuses.indexOf(step.dataset.trackingStep);
+                step.classList.toggle('is-done', currentIndex >= 0 && stepIndex < currentIndex);
+                step.classList.toggle('is-current', stepIndex === currentIndex);
+            });
+
+            result.hidden = false;
+        } catch (error) {
+            feedback.textContent = error instanceof Error ? error.message : 'Pesanan gagal dilacak.';
+            feedback.hidden = false;
+        } finally {
+            submitButton.disabled = false;
+        }
+    });
+}
+
 document.querySelectorAll('[data-password-toggle]').forEach((button) => {
     button.addEventListener('click', () => {
         const input = document.getElementById(button.dataset.passwordToggle);

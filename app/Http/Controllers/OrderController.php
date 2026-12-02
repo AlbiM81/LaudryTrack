@@ -10,6 +10,25 @@ use Illuminate\Validation\Rule;
 
 class OrderController extends Controller
 {
+    public function track(string $orderCode): JsonResponse
+    {
+        $order = Order::query()->where('order_code', $orderCode)->first();
+
+        if (!$order) {
+            return response()->json([
+                'message' => 'Pesanan dengan kode tersebut tidak ditemukan.',
+            ], 404);
+        }
+
+        return response()->json([
+            'data' => [
+                'order_code' => $order->order_code,
+                'service_type' => $order->service_type,
+                'status' => $order->status,
+            ],
+        ]);
+    }
+
     public function index(): JsonResponse
     {
         return response()->json([
