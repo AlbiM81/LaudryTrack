@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Order;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -9,6 +10,23 @@ use Tests\TestCase;
 class OrderTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_public_home_page_renders_tracking_preview_without_enabling_tracking(): void
+    {
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('Kelola pesanan laundry dengan lebih mudah.')
+            ->assertSee('Pelacakan pesanan belum tersedia.')
+            ->assertSee('name="order_code"', false)
+            ->assertSee('<button type="button" disabled>Segera hadir</button>', false)
+            ->assertSee(route('login'));
+    }
+
+    public function test_public_order_tracking_endpoint_is_not_available_yet(): void
+    {
+        $this->getJson('/api/public/orders/ORD-UNKNOWN')
+            ->assertNotFound();
+    }
 
     public function test_orders_check_page_renders(): void
     {
