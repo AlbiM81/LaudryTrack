@@ -34,12 +34,12 @@
         <section class="landing-hero" id="track" aria-labelledby="landing-title">
             <div class="landing-copy">
                 <p class="landing-eyebrow">LAUNDRY DALAM GENGGAMAN</p>
-                <h1 id="landing-title">Kelola pesanan laundry dengan lebih mudah.</h1>
+                <h1 id="landing-title">Pantau cucian Anda tanpa perlu bertanya.</h1>
                 <p class="landing-description">
-                    Pencatatan digital membantu kasir dan pemilik mengelola operasional laundry dengan lebih rapi.
+                    Catat pesanan secara digital dan cek status cucian kapan saja dengan kode pesanan Anda.
                 </p>
 
-                <div class="landing-track-form">
+                <form class="landing-track-form" data-public-tracking-form>
                     <label for="tracking-code">Kode order di nota Anda</label>
                     <div class="landing-track-controls">
                         <input
@@ -47,14 +47,37 @@
                             name="order_code"
                             type="text"
                             autocomplete="off"
-                            placeholder="Pelacakan segera tersedia"
+                            placeholder="Contoh: ORD-01J..."
                             maxlength="64"
-                            disabled
+                            required
                         >
-                        <button type="button" disabled>Segera hadir</button>
+                        <button type="submit" data-tracking-submit>Lacak</button>
                     </div>
-                    <p class="landing-track-help">Pelacakan pesanan belum tersedia.</p>
-                </div>
+                    <p class="landing-track-help">Tanpa akun, tanpa login.</p>
+                </form>
+
+                <p class="landing-track-feedback" data-tracking-feedback role="alert" hidden></p>
+
+                <article class="landing-track-result" data-tracking-result aria-live="polite" hidden>
+                    <div class="landing-track-result-heading">
+                        <div>
+                            <span>KODE ORDER</span>
+                            <strong data-tracking-code></strong>
+                        </div>
+                        <span class="landing-status" data-tracking-status></span>
+                    </div>
+                    <ol class="landing-preview-progress" data-tracking-progress aria-label="Progres pesanan">
+                        <li data-tracking-step="menunggu">Diterima</li>
+                        <li data-tracking-step="diproses">Sedang diproses</li>
+                        <li data-tracking-step="selesai">Siap diambil</li>
+                        <li data-tracking-step="diambil">Sudah diambil</li>
+                    </ol>
+                    <p class="landing-cancelled-note" data-tracking-cancelled hidden>Pesanan dibatalkan.</p>
+                    <div class="landing-track-service">
+                        <span>Layanan</span>
+                        <strong data-tracking-service></strong>
+                    </div>
+                </article>
             </div>
 
             <aside class="landing-preview" aria-label="Contoh status pesanan">
@@ -83,7 +106,7 @@
             <article class="landing-audience-card">
                 <span class="landing-card-number">01</span>
                 <h2>Untuk pelanggan</h2>
-                <p>Fitur untuk melihat status pesanan menggunakan kode pada nota akan segera hadir.</p>
+                <p>Lihat status pesanan menggunakan kode pada nota, tanpa perlu menghubungi laundry.</p>
             </article>
             <article class="landing-audience-card">
                 <span class="landing-card-number">02</span>

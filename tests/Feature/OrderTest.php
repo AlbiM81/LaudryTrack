@@ -11,21 +11,40 @@ class OrderTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_public_home_page_renders_tracking_preview_without_enabling_tracking(): void
+    public function test_public_home_page_renders_tracking_form_and_login_link(): void
     {
         $this->get('/')
             ->assertOk()
-            ->assertSee('Kelola pesanan laundry dengan lebih mudah.')
-            ->assertSee('Pelacakan pesanan belum tersedia.')
-            ->assertSee('name="order_code"', false)
-            ->assertSee('<button type="button" disabled>Segera hadir</button>', false)
+            ->assertSee('Pantau cucian Anda tanpa perlu bertanya.')
+            ->assertSee('data-public-tracking-form', false)
             ->assertSee(route('login'));
     }
 
-    public function test_public_order_tracking_endpoint_is_not_available_yet(): void
+    public function test_public_order_tracking_returns_only_public_order_details(): void
     {
+        $order = Order::create([
+            'order_code' => 'ORD-01JEXAMPLE123456789',
+            'customer_name' => 'Budi Santoso',
+            'service_type' => 'Cuci Kering',
+            'weight_kg' => 2,
+            'price_per_kg' => 8000,
+            'total' => 16000,
+            'status' => 'diproses',
+        ]);
+
+        $this->getJson('/api/public/orders/'.$order->order_code)
+            ->assertOk()
+            ->assertExactJson([
+                'data' => [
+                    'order_code' => $order->order_code,
+                    'service_type' => 'Cuci Kering',
+                    'status' => 'diproses',
+                ],
+            ]);
+
         $this->getJson('/api/public/orders/ORD-UNKNOWN')
-            ->assertNotFound();
+            ->assertNotFound()
+            ->assertJsonPath('message', 'Pesanan dengan kode tersebut tidak ditemukan.');
     }
 
     public function test_orders_check_page_renders(): void

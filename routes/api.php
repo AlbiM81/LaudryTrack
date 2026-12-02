@@ -8,6 +8,10 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/auth/login', [AuthController::class, 'login']);
+Route::get('/public/orders/{orderCode}', [OrderController::class, 'track'])
+    ->where('orderCode', '[A-Za-z0-9-]+')
+    ->middleware('throttle:30,1')
+    ->name('public.orders.track');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
