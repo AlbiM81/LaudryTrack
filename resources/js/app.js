@@ -159,7 +159,14 @@ if (ordersApp instanceof HTMLElement) {
     const token = sessionStorage.getItem(tokenKey);
     const feedback = ordersApp.querySelector('[data-orders-feedback]');
     const userLabel = ordersApp.querySelector('[data-orders-user]');
+    const dashboardHomeLink = ordersApp.querySelector('[data-orders-dashboard-home]');
+    const dashboardLink = ordersApp.querySelector('[data-orders-dashboard-link]');
+    const roleLabel = ordersApp.querySelector('[data-orders-role-label]');
+    const newOrderLink = ordersApp.querySelector('[data-orders-new-order]');
     const editor = ordersApp.querySelector('[data-order-editor]');
+    const dashboardShell = ordersApp.closest('[data-cashier-dashboard], [data-owner-dashboard]');
+    const dashboardContent = dashboardShell?.querySelector('[data-dashboard-content]');
+    const dashboardViewLinks = dashboardShell?.querySelectorAll('[data-dashboard-view-link]');
     const form = ordersApp.querySelector('[data-order-form]');
     const submitButton = ordersApp.querySelector('[data-order-submit]');
     const cancelEditButton = ordersApp.querySelector('[data-order-cancel-edit]');
@@ -167,6 +174,7 @@ if (ordersApp instanceof HTMLElement) {
     const ordersCount = ordersApp.querySelector('[data-orders-count]');
     const ordersSearch = ordersApp.querySelector('[data-orders-search]');
     const statusFilter = ordersApp.querySelector('[data-orders-status-filter]');
+    const statusTabs = ordersApp.querySelectorAll('[data-orders-status-tab]');
     const detailPanel = ordersApp.querySelector('[data-order-detail-panel]');
     const detailContent = ordersApp.querySelector('[data-order-detail]');
     const ownerNote = ordersApp.querySelector('[data-owner-note]');
@@ -176,6 +184,52 @@ if (ordersApp instanceof HTMLElement) {
     let canManageOrders = false;
     let editingOrderId = null;
     let allOrders = [];
+
+    const setDashboardView = () => {
+        const isNewOrderView = window.location.hash === '#order-form';
+        const isOrdersView = isNewOrderView || window.location.hash === '#orders';
+        const activeView = isOrdersView ? 'orders' : 'dashboard';
+
+        if (dashboardContent) {
+            dashboardContent.hidden = isOrdersView;
+        }
+        if (ordersApp.classList.contains('orders-embedded')) {
+            ordersApp.hidden = !isOrdersView;
+        }
+
+        dashboardViewLinks?.forEach((link) => {
+            const isCurrent = link.dataset.dashboardViewLink === activeView;
+            link.classList.toggle('is-current', isCurrent);
+            if (isCurrent) {
+                link.setAttribute('aria-current', 'page');
+            } else {
+                link.removeAttribute('aria-current');
+            }
+        });
+
+        if (!isOrdersView) {
+            editor.hidden = true;
+            newOrderLink.textContent = '+ Pesanan baru';
+            newOrderLink.setAttribute('aria-expanded', 'false');
+        } else if (isNewOrderView && canManageOrders) {
+            editor.hidden = false;
+            newOrderLink.textContent = 'Tutup form';
+            newOrderLink.setAttribute('aria-expanded', 'true');
+            window.requestAnimationFrame(() => editor.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        } else if (isOrdersView && dashboardShell) {
+            window.requestAnimationFrame(() => ordersApp.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        }
+
+        if (!isOrdersView && dashboardShell && window.location.hash) {
+            const target = document.getElementById(window.location.hash.slice(1));
+            if (target && dashboardShell.contains(target)) {
+                window.requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+            }
+        }
+    };
+
+    window.addEventListener('hashchange', setDashboardView);
+    setDashboardView();
 
     const showOrdersFeedback = (message, isError = false) => {
         feedback.textContent = message;
@@ -286,6 +340,9 @@ if (ordersApp instanceof HTMLElement) {
         try {
             const { data: order } = await request(`/api/orders/${id}`);
             editingOrderId = order.id;
+            editor.hidden = false;
+            newOrderLink.textContent = 'Tutup form';
+            newOrderLink.setAttribute('aria-expanded', 'true');
             form.elements.customer_name.value = order.customer_name;
             form.elements.service_type.value = order.service_type;
             form.elements.weight_kg.value = order.weight_kg;
@@ -363,6 +420,9 @@ if (ordersApp instanceof HTMLElement) {
     };
 
     const updateSummary = () => {
+        if (!summaryTotal || !summaryActive || !summaryPending) {
+            return;
+        }
         summaryTotal.textContent = String(allOrders.length);
         summaryActive.textContent = String(allOrders.filter((order) => (
             order.status !== 'dibatalkan' && order.status !== 'diambil'
@@ -404,9 +464,26 @@ if (ordersApp instanceof HTMLElement) {
             .then(({ user }) => {
                 const roles = user.roles ?? [];
                 canManageOrders = roles.includes('KASIR') && !roles.includes('PEMILIK');
-                userLabel.textContent = `${user.name} · ${roles.join(', ')}`;
-                editor.hidden = !canManageOrders;
+                const isOwner = roles.includes('PEMILIK');
+                const dashboardPath = isOwner ? '/owner-dashboard' : '/dashboard';
+                if (dashboardHomeLink) {
+                    dashboardHomeLink.href = dashboardPath;
+                }
+                if (dashboardLink) {
+                    dashboardLink.href = dashboardPath;
+                    dashboardLink.textContent = isOwner ? 'Dashboard Pemilik' : 'Dashboard Kasir';
+                }
+                roleLabel.textContent = isOwner ? 'PEMILIK' : 'KASIR';
+                newOrderLink.hidden = !canManageOrders;
+                ordersApp.dataset.ordersRole = isOwner ? 'owner' : 'cashier';
+                if (userLabel) {
+                    userLabel.textContent = `${user.name} · ${roles.join(', ')}`;
+                }
+                if (!canManageOrders) {
+                    editor.hidden = true;
+                }
                 ownerNote.hidden = canManageOrders;
+                setDashboardView();
                 loadOrders();
             })
             .catch((error) => {
@@ -437,25 +514,58 @@ if (ordersApp instanceof HTMLElement) {
         cancelEditButton.addEventListener('click', resetOrderForm);
         ordersApp.querySelector('[data-orders-refresh]').addEventListener('click', loadOrders);
         ordersSearch.addEventListener('input', applyOrderFilters);
-        statusFilter.addEventListener('change', applyOrderFilters);
-        ordersApp.querySelector('[data-order-detail-close]').addEventListener('click', () => {
-            detailPanel.hidden = true;
+        statusFilter.addEventListener('change', () => {
+            statusTabs.forEach((tab) => {
+                const isCurrent = tab.dataset.ordersStatusTab === statusFilter.value;
+                tab.classList.toggle('is-current', isCurrent);
+                tab.setAttribute('aria-pressed', String(isCurrent));
+            });
+            applyOrderFilters();
         });
-        ordersApp.querySelector('[data-orders-logout]').addEventListener('click', async (event) => {
-            const button = event.currentTarget;
-            button.disabled = true;
-
-            try {
-                await request('/api/auth/logout', 'POST');
-            } catch (error) {
-                showOrdersFeedback(error instanceof Error ? error.message : 'Logout gagal.', true);
-                button.disabled = false;
+        statusTabs.forEach((tab) => {
+            tab.addEventListener('click', () => {
+                statusFilter.value = tab.dataset.ordersStatusTab;
+                statusFilter.dispatchEvent(new Event('change'));
+            });
+        });
+        newOrderLink.addEventListener('click', () => {
+            if (!editor.hidden) {
+                editor.hidden = true;
+                newOrderLink.textContent = '+ Pesanan baru';
+                newOrderLink.setAttribute('aria-expanded', 'false');
+                if (window.location.hash === '#order-form') {
+                    window.location.hash = 'orders';
+                }
                 return;
             }
 
-            sessionStorage.removeItem(tokenKey);
-            window.location.assign('/login');
+            if (window.location.hash !== '#order-form') {
+                window.location.hash = 'order-form';
+            } else {
+                setDashboardView();
+            }
         });
+        ordersApp.querySelector('[data-order-detail-close]').addEventListener('click', () => {
+            detailPanel.hidden = true;
+        });
+        const logoutButton = ordersApp.querySelector('[data-orders-logout]');
+        if (logoutButton) {
+            logoutButton.addEventListener('click', async (event) => {
+                const button = event.currentTarget;
+                button.disabled = true;
+
+                try {
+                    await request('/api/auth/logout', 'POST');
+                } catch (error) {
+                    showOrdersFeedback(error instanceof Error ? error.message : 'Logout gagal.', true);
+                    button.disabled = false;
+                    return;
+                }
+
+                sessionStorage.removeItem(tokenKey);
+                window.location.assign('/login');
+            });
+        }
     }
 }
 
@@ -596,7 +706,7 @@ if (cashierDashboard instanceof HTMLElement) {
 
             const ordersLink = document.createElement('a');
             ordersLink.className = 'cashier-action';
-            ordersLink.href = '/orders';
+            ordersLink.href = '#orders';
             ordersLink.textContent = 'Detail';
             actionsCell.append(ordersLink);
             row.append(actionsCell);

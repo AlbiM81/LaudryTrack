@@ -12,7 +12,8 @@
         <aside class="owner-sidebar">
             <a class="owner-brand" href="{{ route('owner.dashboard') }}">LaundryTrack</a>
             <nav class="owner-nav" aria-label="Navigasi pemilik">
-                <a class="is-current" href="{{ route('owner.dashboard') }}" aria-current="page">Dashboard</a>
+                <a class="is-current" href="#dashboard" aria-current="page" data-dashboard-view-link="dashboard">Dashboard</a>
+                <a href="#orders" data-dashboard-view-link="orders">Pesanan</a>
                 <a href="#owner-orders">Pesanan perlu perhatian</a>
                 <span aria-disabled="true" title="Fitur layanan belum tersedia">Layanan</span>
                 <span aria-disabled="true" title="Laporan belum tersedia">Laporan</span>
@@ -26,6 +27,7 @@
         </aside>
 
         <main class="owner-main">
+            <div id="dashboard" data-dashboard-content>
             <header class="owner-heading">
                 <div>
                     <span class="owner-role">PEMILIK</span>
@@ -126,6 +128,9 @@
                     </table>
                 </div>
             </section>
+            </div>
+
+            @include('orders._panel', ['embedded' => true])
         </main>
     </div>
 </body>

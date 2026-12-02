@@ -25,7 +25,12 @@ class OrderTest extends TestCase
             ->assertSee('data-cashier-dashboard', false)
             ->assertSee('Dashboard Kasir')
             ->assertSee('Antrean kerja')
-            ->assertSee('Pesanan baru');
+            ->assertSee('Pesanan baru')
+            ->assertSee('data-orders-app', false)
+            ->assertSee('data-orders-list', false)
+            ->assertSee('id="orders" hidden', false)
+            ->assertSee('data-orders-status-tab', false)
+            ->assertSee('data-dashboard-content', false);
     }
 
     public function test_owner_dashboard_page_renders(): void
@@ -35,7 +40,12 @@ class OrderTest extends TestCase
             ->assertSee('data-owner-dashboard', false)
             ->assertSee('Dashboard Pemilik')
             ->assertSee('Pesanan perlu perhatian')
-            ->assertSee('Akun kasir');
+            ->assertSee('Akun kasir')
+            ->assertSee('data-orders-app', false)
+            ->assertSee('data-orders-list', false)
+            ->assertSee('id="orders" hidden', false)
+            ->assertSee('data-orders-status-tab', false)
+            ->assertSee('data-dashboard-content', false);
     }
 
     public function test_cashier_can_create_read_update_and_cancel_orders(): void
