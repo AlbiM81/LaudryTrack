@@ -62,6 +62,7 @@
         <p class="authenticated-description">Akun LaundryTrack Anda sudah terhubung.</p>
         <p class="role-list" data-user-roles></p>
         <nav class="auth-links" aria-label="Menu pengguna">
+            <a href="{{ route('owner.dashboard') }}" data-owner-dashboard-link hidden>Dashboard Pemilik</a>
             <a href="{{ route('dashboard') }}" data-cashier-dashboard-link hidden>Dashboard Kasir</a>
             <a href="{{ route('orders.page') }}">Buka Pesanan</a>
         </nav>
