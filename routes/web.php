@@ -3,7 +3,7 @@
 use App\Http\Controllers\OwnerAccountController;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'auth.login');
+Route::view('/', 'welcome')->name('home');
 Route::view('/login', 'auth.login')->name('login');
 Route::view('/dashboard', 'dashboard')->name('dashboard');
 Route::view('/owner-dashboard', 'owner-dashboard')->name('owner.dashboard');
