@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\Service;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -38,7 +39,13 @@ class OrderController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $validated = $request->validate([
+        $usesServiceCatalog = $request->has('service_id');
+        $validated = $request->validate($usesServiceCatalog ? [
+            'customer_name' => ['required', 'string', 'max:255'],
+            'service_id' => ['required', 'integer', 'exists:services,id'],
+            'quantity' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
+            'status' => ['sometimes', 'required', Rule::in(['menunggu', 'diproses', 'selesai', 'diambil'])],
+        ] : [
             'customer_name' => ['required', 'string', 'max:255'],
             'service_type' => ['required', 'string', 'max:100'],
             'weight_kg' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
@@ -46,10 +53,22 @@ class OrderController extends Controller
             'status' => ['sometimes', 'required', Rule::in(['menunggu', 'diproses', 'selesai', 'diambil'])],
         ]);
 
+        $service = $usesServiceCatalog ? Service::findOrFail($validated['service_id']) : null;
+        $quantity = $service ? $validated['quantity'] : $validated['weight_kg'];
+        $unitPrice = $service ? $service->price : $validated['price_per_kg'];
+
         $order = Order::create([
-            ...$validated,
+            'customer_name' => $validated['customer_name'],
+            'service_id' => $service?->id,
+            'service_type' => $service?->name ?? $validated['service_type'],
+            'weight_kg' => $quantity,
+            'quantity' => $quantity,
+            'unit' => $service?->unit ?? 'kg',
+            'price_per_kg' => $unitPrice,
+            'unit_price' => $unitPrice,
+            'estimated_days' => $service?->estimated_days,
             'order_code' => 'ORD-'.Str::ulid(),
-            'total' => $this->calculateTotal($validated['weight_kg'], $validated['price_per_kg']),
+            'total' => $this->calculateTotal($quantity, $unitPrice),
             'status' => $validated['status'] ?? 'menunggu',
         ]);
 
@@ -68,6 +87,35 @@ class OrderController extends Controller
     {
         abort_if($order->status === 'dibatalkan', 422, 'Pesanan yang dibatalkan tidak dapat diubah.');
 
+        if ($request->has('service_id')) {
+            $validated = $request->validate([
+                'service_id' => ['required', 'integer', 'exists:services,id'],
+                'quantity' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
+                'status' => ['sometimes', 'required', Rule::in(['menunggu', 'diproses', 'selesai', 'diambil'])],
+            ]);
+            $service = Service::findOrFail($validated['service_id']);
+            $quantity = $validated['quantity'];
+            $unitPrice = $service->price;
+
+            $order->update([
+                'service_id' => $service->id,
+                'service_type' => $service->name,
+                'weight_kg' => $quantity,
+                'quantity' => $quantity,
+                'unit' => $service->unit,
+                'price_per_kg' => $unitPrice,
+                'unit_price' => $unitPrice,
+                'estimated_days' => $service->estimated_days,
+                'total' => $this->calculateTotal($quantity, $unitPrice),
+                ...array_intersect_key($validated, ['status' => true]),
+            ]);
+
+            return response()->json([
+                'message' => 'Pesanan berhasil diperbarui.',
+                'data' => $order->refresh(),
+            ]);
+        }
+
         $validated = $request->validate([
             'customer_name' => ['sometimes', 'required', 'string', 'max:255'],
             'service_type' => ['sometimes', 'required', 'string', 'max:100'],
@@ -80,6 +128,8 @@ class OrderController extends Controller
         $price = $validated['price_per_kg'] ?? $order->price_per_kg;
         $order->update([
             ...$validated,
+            'quantity' => $weight,
+            'unit_price' => $price,
             'total' => $this->calculateTotal($weight, $price),
         ]);
 

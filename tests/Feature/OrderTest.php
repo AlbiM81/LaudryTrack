@@ -65,6 +65,9 @@ class OrderTest extends TestCase
             ->assertSee('Pesanan baru')
             ->assertSee('data-orders-app', false)
             ->assertSee('data-orders-list', false)
+            ->assertSee('name="service_type"', false)
+            ->assertSee('name="weight_kg"', false)
+            ->assertSee('name="price_per_kg"', false)
             ->assertSee('id="orders" hidden', false)
             ->assertSee('data-orders-status-tab', false)
             ->assertSee('data-dashboard-content', false);
@@ -80,6 +83,7 @@ class OrderTest extends TestCase
             ->assertSee('Akun kasir')
             ->assertSee('data-orders-app', false)
             ->assertSee('data-orders-list', false)
+            ->assertDontSee('data-service-manager')
             ->assertSee('id="orders" hidden', false)
             ->assertSee('data-orders-status-tab', false)
             ->assertSee('data-dashboard-content', false);

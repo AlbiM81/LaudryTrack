@@ -381,8 +381,9 @@ if (ordersApp instanceof HTMLElement) {
                 ['Kode order', order.order_code],
                 ['Pelanggan', order.customer_name],
                 ['Layanan', order.service_type],
-                ['Berat', `${order.weight_kg} kg`],
-                ['Harga per kg', formatCurrency(order.price_per_kg)],
+                ['Jumlah', `${order.quantity ?? order.weight_kg} ${order.unit ?? 'kg'}`],
+                ['Harga per satuan', formatCurrency(order.unit_price ?? order.price_per_kg)],
+                ['Estimasi', order.estimated_days ? `${order.estimated_days} hari` : '—'],
                 ['Total', formatCurrency(order.total)],
                 ['Status', order.status],
                 ['Dibuat', new Date(order.created_at).toLocaleString('id-ID')],
@@ -412,12 +413,13 @@ if (ordersApp instanceof HTMLElement) {
             const { data: order } = await request(`/api/orders/${id}`);
             editingOrderId = order.id;
             editor.hidden = false;
+            submitButton.disabled = false;
             newOrderLink.textContent = 'Tutup form';
             newOrderLink.setAttribute('aria-expanded', 'true');
             form.elements.customer_name.value = order.customer_name;
             form.elements.service_type.value = order.service_type;
-            form.elements.weight_kg.value = order.weight_kg;
-            form.elements.price_per_kg.value = order.price_per_kg;
+            form.elements.weight_kg.value = order.quantity ?? order.weight_kg;
+            form.elements.price_per_kg.value = order.unit_price ?? order.price_per_kg;
             form.elements.status.value = order.status;
             submitButton.textContent = 'Simpan perubahan';
             cancelEditButton.hidden = false;
@@ -464,7 +466,7 @@ if (ordersApp instanceof HTMLElement) {
             addCell(row, order.order_code, 'Kode order');
             addCell(row, order.customer_name, 'Pelanggan');
             addCell(row, order.service_type, 'Layanan');
-            addCell(row, `${order.weight_kg} kg`, 'Berat');
+            addCell(row, `${order.quantity ?? order.weight_kg} ${order.unit ?? 'kg'}`, 'Jumlah');
             addCell(row, formatCurrency(order.total), 'Total');
 
             const statusCell = addCell(row, '', 'Status');
@@ -828,7 +830,8 @@ if (cashierDashboard instanceof HTMLElement) {
             }
 
             if (!response.ok) {
-                throw new Error(payload.message ?? 'Permintaan gagal. Coba lagi.');
+                const validationMessage = Object.values(payload.errors ?? {})[0]?.[0];
+                throw new Error(validationMessage ?? payload.message ?? 'Permintaan gagal. Coba lagi.');
             }
 
             return payload;
