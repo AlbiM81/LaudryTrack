@@ -64,7 +64,6 @@
         <nav class="auth-links" aria-label="Menu pengguna">
             <a href="{{ route('owner.dashboard') }}" data-owner-dashboard-link hidden>Dashboard Pemilik</a>
             <a href="{{ route('dashboard') }}" data-cashier-dashboard-link hidden>Dashboard Kasir</a>
-            <a href="{{ route('orders.page') }}">Buka Pesanan</a>
         </nav>
         <p class="form-message form-message-error" id="logout-error" role="alert" hidden></p>
         <button class="button button-secondary" type="button" id="logout-button">Keluar</button>

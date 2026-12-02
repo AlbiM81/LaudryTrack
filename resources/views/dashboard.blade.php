@@ -12,11 +12,11 @@
         <aside class="cashier-sidebar">
             <a class="cashier-brand" href="{{ route('dashboard') }}">LaundryTrack</a>
             <nav class="cashier-nav" aria-label="Navigasi kasir">
-                <a class="is-current" href="{{ route('dashboard') }}" aria-current="page">Dashboard</a>
-                <a href="{{ route('orders.page') }}">Pesanan</a>
-                <a href="{{ route('orders.page') }}#order-form">Pesanan Baru</a>
-                <a href="{{ route('orders.page') }}">Pelanggan</a>
-                <a href="{{ route('orders.page') }}">Pembayaran</a>
+                <a class="is-current" href="#dashboard" aria-current="page" data-dashboard-view-link="dashboard">Dashboard</a>
+                <a href="#orders" data-dashboard-view-link="orders">Pesanan</a>
+                <a href="#order-form" data-dashboard-view-link="order-form">Pesanan Baru</a>
+                <a href="#orders">Pelanggan</a>
+                <a href="#orders">Pembayaran</a>
             </nav>
             <div class="cashier-profile">
                 <strong data-cashier-name>Memuat akun...</strong>
@@ -26,25 +26,26 @@
         </aside>
 
         <main class="cashier-main">
+            <div id="dashboard" data-dashboard-content>
             <header class="cashier-heading">
                 <div>
                     <span class="cashier-role">KASIR</span>
                     <h1>Dashboard Kasir</h1>
                     <p>Antrean kerja hari ini</p>
                 </div>
-                <a class="cashier-mobile-orders" href="{{ route('orders.page') }}">Pesanan</a>
+                <a class="cashier-mobile-orders" href="#orders" data-dashboard-view-link="orders">Pesanan</a>
             </header>
 
             <section class="cashier-shortcuts" aria-label="Akses cepat">
-                <a class="cashier-shortcut cashier-shortcut-primary" href="{{ route('orders.page') }}#order-form">
+                <a class="cashier-shortcut cashier-shortcut-primary" href="#order-form">
                     <strong>+ Pesanan baru</strong>
                     <span>Catat cucian pelanggan dan cetak nota</span>
                 </a>
-                <a class="cashier-shortcut" href="{{ route('orders.page') }}">
+                <a class="cashier-shortcut" href="#orders">
                     <strong>Catat pembayaran</strong>
                     <span>Lihat dan kelola pesanan</span>
                 </a>
-                <a class="cashier-shortcut" href="{{ route('orders.page') }}">
+                <a class="cashier-shortcut" href="#orders">
                     <strong>Pelanggan</strong>
                     <span>Kelola data pelanggan</span>
                 </a>
@@ -96,6 +97,9 @@
                     </table>
                 </div>
             </section>
+            </div>
+
+            @include('orders._panel', ['embedded' => true])
         </main>
     </div>
 </body>
