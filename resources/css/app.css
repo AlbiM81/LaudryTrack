@@ -1786,6 +1786,56 @@ input {
     background: #fbf8f2;
 }
 
+.owner-services-page {
+    margin-top: 16px;
+    padding-top: 17px;
+}
+
+.service-form {
+    margin: 0 17px 17px;
+    padding: 16px;
+    border: 1px solid #e6dfd3;
+    border-radius: 8px;
+    background: #f5f1e8;
+}
+
+.service-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 16px;
+}
+
+.service-form .order-form-field {
+    margin-top: 0;
+}
+
+.service-form-actions,
+.service-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.service-form-actions {
+    justify-content: flex-end;
+    margin-top: 16px;
+}
+
+.service-actions .owner-button {
+    min-height: 32px;
+    padding: 5px 9px;
+}
+
+.service-delete-button {
+    color: #9b4138;
+}
+
+.owner-feedback.is-success {
+    border-color: #b7d8c0;
+    background: #f0f8f1;
+    color: #286338;
+}
+
 .owner-orders-panel {
     padding-top: 17px;
 }
@@ -2103,6 +2153,18 @@ input {
 
     .owner-table tbody td.owner-empty::before {
         content: none;
+    }
+
+    .service-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .service-form-actions {
+        flex-wrap: wrap;
+    }
+
+    .service-form-actions .owner-button {
+        flex: 1 1 130px;
     }
 }
 

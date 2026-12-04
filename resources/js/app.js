@@ -238,9 +238,13 @@ if (ordersApp instanceof HTMLElement) {
     const dashboardShell = ordersApp.closest('[data-cashier-dashboard], [data-owner-dashboard]');
     const dashboardContent = dashboardShell?.querySelector('[data-dashboard-content]');
     const dashboardViewLinks = dashboardShell?.querySelectorAll('[data-dashboard-view-link]');
+    const servicesPage = dashboardShell?.querySelector('[data-service-manager]');
     const form = ordersApp.querySelector('[data-order-form]');
     const submitButton = ordersApp.querySelector('[data-order-submit]');
     const cancelEditButton = ordersApp.querySelector('[data-order-cancel-edit]');
+    const serviceSelect = ordersApp.querySelector('[data-order-service]');
+    const quantityInput = ordersApp.querySelector('#quantity');
+    const serviceSummary = ordersApp.querySelector('[data-order-service-summary]');
     const ordersList = ordersApp.querySelector('[data-orders-list]');
     const ordersCount = ordersApp.querySelector('[data-orders-count]');
     const ordersSearch = ordersApp.querySelector('[data-orders-search]');
@@ -255,17 +259,24 @@ if (ordersApp instanceof HTMLElement) {
     let canManageOrders = false;
     let editingOrderId = null;
     let allOrders = [];
+    let availableServices = [];
+    let serviceLoadPromise = null;
+    let loadManagedServices = async () => {};
 
     const setDashboardView = () => {
         const isNewOrderView = window.location.hash === '#order-form';
         const isOrdersView = isNewOrderView || window.location.hash === '#orders';
-        const activeView = isOrdersView ? 'orders' : 'dashboard';
+        const isServicesView = window.location.hash === '#services' && Boolean(servicesPage);
+        const activeView = isOrdersView ? 'orders' : isServicesView ? 'services' : 'dashboard';
 
         if (dashboardContent) {
-            dashboardContent.hidden = isOrdersView;
+            dashboardContent.hidden = isOrdersView || isServicesView;
         }
         if (ordersApp.classList.contains('orders-embedded')) {
             ordersApp.hidden = !isOrdersView;
+        }
+        if (servicesPage) {
+            servicesPage.hidden = !isServicesView;
         }
 
         dashboardViewLinks?.forEach((link) => {
@@ -289,6 +300,8 @@ if (ordersApp instanceof HTMLElement) {
             window.requestAnimationFrame(() => editor.scrollIntoView({ behavior: 'smooth', block: 'start' }));
         } else if (isOrdersView && dashboardShell) {
             window.requestAnimationFrame(() => ordersApp.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        } else if (isServicesView && servicesPage) {
+            window.requestAnimationFrame(() => servicesPage.scrollIntoView({ behavior: 'smooth', block: 'start' }));
         }
 
         if (!isOrdersView && dashboardShell && window.location.hash) {
@@ -366,12 +379,220 @@ if (ordersApp instanceof HTMLElement) {
         return cell;
     };
 
+    if (servicesPage) {
+        const servicesTable = servicesPage.querySelector('[data-services-list]');
+        const servicesCount = servicesPage.querySelector('[data-services-count]');
+        const serviceForm = servicesPage.querySelector('[data-service-form]');
+        const serviceFeedback = servicesPage.querySelector('[data-services-feedback]');
+        const serviceNewButton = servicesPage.querySelector('[data-service-new]');
+        const serviceCancelButton = servicesPage.querySelector('[data-service-cancel]');
+        const serviceSubmitButton = servicesPage.querySelector('[data-service-submit]');
+        let editingServiceId = null;
+
+        const showServiceFeedback = (message, isError = false) => {
+            serviceFeedback.textContent = message;
+            serviceFeedback.classList.toggle('is-error', isError);
+            serviceFeedback.classList.toggle('is-success', !isError);
+            serviceFeedback.hidden = !message;
+        };
+
+        const resetServiceForm = () => {
+            serviceForm.reset();
+            serviceForm.hidden = true;
+            editingServiceId = null;
+            serviceSubmitButton.textContent = 'Simpan layanan';
+            serviceCancelButton.hidden = true;
+        };
+
+        const renderServices = (services) => {
+            servicesCount.textContent = `${services.length} layanan`;
+            servicesTable.replaceChildren();
+
+            if (services.length === 0) {
+                const row = document.createElement('tr');
+                const cell = document.createElement('td');
+                cell.className = 'owner-empty';
+                cell.colSpan = 5;
+                cell.textContent = 'Belum ada layanan. Tambahkan layanan pertama.';
+                row.append(cell);
+                servicesTable.append(row);
+                return;
+            }
+
+            services.forEach((service) => {
+                const row = document.createElement('tr');
+                addCell(row, service.name, 'Nama layanan');
+                addCell(row, formatCurrency(Number(service.price)), 'Harga');
+                addCell(row, service.unit, 'Satuan');
+                addCell(row, `${service.estimated_days} hari`, 'Estimasi');
+
+                const actionsCell = addCell(row, '', 'Aksi');
+                const actions = document.createElement('div');
+                actions.className = 'service-actions';
+                const editButton = document.createElement('button');
+                editButton.className = 'owner-button';
+                editButton.type = 'button';
+                editButton.textContent = 'Ubah';
+                editButton.addEventListener('click', () => {
+                    editingServiceId = service.id;
+                    serviceForm.elements.name.value = service.name;
+                    serviceForm.elements.price.value = service.price;
+                    serviceForm.elements.unit.value = service.unit;
+                    serviceForm.elements.estimated_days.value = service.estimated_days;
+                    serviceForm.hidden = false;
+                    serviceSubmitButton.textContent = 'Simpan perubahan';
+                    serviceCancelButton.hidden = false;
+                    serviceForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                });
+
+                const deleteButton = document.createElement('button');
+                deleteButton.className = 'owner-button service-delete-button';
+                deleteButton.type = 'button';
+                deleteButton.textContent = 'Hapus';
+                deleteButton.addEventListener('click', async () => {
+                    if (!window.confirm(`Hapus layanan ${service.name}?`)) {
+                        return;
+                    }
+
+                    deleteButton.disabled = true;
+                    try {
+                        const result = await request(`/api/services/${service.id}`, 'DELETE');
+                        showServiceFeedback(result.message);
+                        await loadManagedServices();
+                    } catch (error) {
+                        showServiceFeedback(error instanceof Error ? error.message : 'Layanan gagal dihapus.', true);
+                    } finally {
+                        deleteButton.disabled = false;
+                    }
+                });
+
+                actions.append(editButton, deleteButton);
+                actionsCell.append(actions);
+                servicesTable.append(row);
+            });
+        };
+
+        loadManagedServices = async () => {
+            try {
+                const { data: services } = await request('/api/services');
+                renderServices(services);
+            } catch (error) {
+                servicesCount.textContent = 'Layanan gagal dimuat';
+                showServiceFeedback(error instanceof Error ? error.message : 'Daftar layanan gagal dimuat.', true);
+            }
+        };
+
+        serviceNewButton.addEventListener('click', () => {
+            if (!serviceForm.hidden && editingServiceId === null) {
+                resetServiceForm();
+                return;
+            }
+
+            resetServiceForm();
+            serviceForm.hidden = false;
+            serviceForm.elements.name.focus();
+        });
+
+        serviceCancelButton.addEventListener('click', resetServiceForm);
+        serviceForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            serviceSubmitButton.disabled = true;
+            const values = Object.fromEntries(new FormData(serviceForm).entries());
+            values.price = Number(values.price);
+            values.estimated_days = Number(values.estimated_days);
+
+            try {
+                const result = editingServiceId
+                    ? await request(`/api/services/${editingServiceId}`, 'PATCH', values)
+                    : await request('/api/services', 'POST', values);
+                resetServiceForm();
+                showServiceFeedback(result.message);
+                await loadManagedServices();
+            } catch (error) {
+                showServiceFeedback(error instanceof Error ? error.message : 'Layanan gagal disimpan.', true);
+            } finally {
+                serviceSubmitButton.disabled = false;
+            }
+        });
+    }
+
     const resetOrderForm = () => {
         form.reset();
         editingOrderId = null;
+        clearLegacyServiceOption();
+        serviceSelect.value = '';
+        submitButton.disabled = availableServices.length === 0;
+        updateServiceSummary();
         submitButton.textContent = 'Simpan pesanan';
         cancelEditButton.hidden = true;
         ordersApp.querySelector('#order-form-title').textContent = 'Buat pesanan';
+    };
+
+    const updateServiceSummary = () => {
+        const option = serviceSelect.selectedOptions[0];
+        if (!option || !option.value) {
+            serviceSummary.textContent = 'Pilih layanan untuk melihat harga dan estimasi.';
+            return;
+        }
+
+        const unit = option.dataset.unit;
+        const price = Number(option.dataset.price);
+        const estimatedDays = Number(option.dataset.estimatedDays);
+        const quantity = Number(quantityInput.value);
+        const total = quantity > 0 ? ` · Total ${formatCurrency(quantity * price)}` : '';
+        const estimate = estimatedDays > 0 ? `Estimasi ${estimatedDays} hari` : 'Estimasi belum tersedia';
+        serviceSummary.textContent = `${formatCurrency(price)} / ${unit} · ${estimate}${total}`;
+    };
+
+    async function loadServices() {
+        try {
+            const { data: services } = await request('/api/services');
+            availableServices = services;
+            serviceSelect.replaceChildren();
+
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = services.length > 0 ? 'Pilih layanan' : 'Belum ada layanan';
+            serviceSelect.append(placeholder);
+
+            services.forEach((service) => {
+                const option = document.createElement('option');
+                option.value = String(service.id);
+                option.textContent = `${service.name} · ${formatCurrency(service.price)}/${service.unit}`;
+                option.dataset.name = service.name;
+                option.dataset.price = service.price;
+                option.dataset.unit = service.unit;
+                option.dataset.estimatedDays = String(service.estimated_days);
+                serviceSelect.append(option);
+            });
+
+            serviceSelect.disabled = services.length === 0;
+            submitButton.disabled = services.length === 0 && editingOrderId === null;
+            if (services.length === 0) {
+                showOrdersFeedback('Belum ada layanan. Minta pemilik menambahkan layanan terlebih dahulu.', true);
+            }
+            updateServiceSummary();
+        } catch (error) {
+            serviceSelect.disabled = true;
+            submitButton.disabled = editingOrderId === null;
+            showOrdersFeedback(error instanceof Error ? error.message : 'Daftar layanan gagal dimuat.', true);
+        }
+    }
+
+    const clearLegacyServiceOption = () => {
+        serviceSelect.querySelectorAll('option[value="legacy"]').forEach((option) => option.remove());
+    };
+
+    const addLegacyServiceOption = (order) => {
+        clearLegacyServiceOption();
+        const option = document.createElement('option');
+        option.value = 'legacy';
+        option.textContent = `Layanan tersimpan: ${order.service_type}`;
+        option.dataset.name = order.service_type;
+        option.dataset.price = String(order.unit_price ?? order.price_per_kg);
+        option.dataset.unit = order.unit ?? 'kg';
+        option.dataset.estimatedDays = String(order.estimated_days ?? 0);
+        serviceSelect.append(option);
     };
 
     const showOrderDetail = async (id) => {
@@ -410,6 +631,9 @@ if (ordersApp instanceof HTMLElement) {
 
     const editOrder = async (id) => {
         try {
+            if (serviceLoadPromise) {
+                await serviceLoadPromise;
+            }
             const { data: order } = await request(`/api/orders/${id}`);
             editingOrderId = order.id;
             editor.hidden = false;
@@ -417,9 +641,14 @@ if (ordersApp instanceof HTMLElement) {
             newOrderLink.textContent = 'Tutup form';
             newOrderLink.setAttribute('aria-expanded', 'true');
             form.elements.customer_name.value = order.customer_name;
-            form.elements.service_type.value = order.service_type;
-            form.elements.weight_kg.value = order.quantity ?? order.weight_kg;
-            form.elements.price_per_kg.value = order.unit_price ?? order.price_per_kg;
+            quantityInput.value = order.quantity ?? order.weight_kg;
+            if (order.service_id && availableServices.some((service) => service.id === order.service_id)) {
+                serviceSelect.value = String(order.service_id);
+            } else {
+                addLegacyServiceOption(order);
+                serviceSelect.value = 'legacy';
+            }
+            updateServiceSummary();
             form.elements.status.value = order.status;
             submitButton.textContent = 'Simpan perubahan';
             cancelEditButton.hidden = false;
@@ -557,6 +786,11 @@ if (ordersApp instanceof HTMLElement) {
                 }
                 ownerNote.hidden = canManageOrders;
                 setDashboardView();
+                if (canManageOrders) {
+                    serviceLoadPromise = loadServices();
+                } else if (isOwner) {
+                    loadManagedServices();
+                }
                 loadOrders();
             })
             .catch((error) => {
@@ -567,8 +801,18 @@ if (ordersApp instanceof HTMLElement) {
             event.preventDefault();
             submitButton.disabled = true;
             const values = Object.fromEntries(new FormData(form).entries());
-            values.weight_kg = Number(values.weight_kg);
-            values.price_per_kg = Number(values.price_per_kg);
+            const selectedService = serviceSelect.selectedOptions[0];
+            values.quantity = Number(values.quantity);
+
+            if (serviceSelect.value === 'legacy') {
+                delete values.service_id;
+                delete values.quantity;
+                values.service_type = selectedService.dataset.name;
+                values.weight_kg = Number(quantityInput.value);
+                values.price_per_kg = Number(selectedService.dataset.price);
+            } else {
+                values.service_id = Number(values.service_id);
+            }
 
             try {
                 const result = editingOrderId
@@ -580,11 +824,13 @@ if (ordersApp instanceof HTMLElement) {
             } catch (error) {
                 showOrdersFeedback(error instanceof Error ? error.message : 'Pesanan gagal disimpan.', true);
             } finally {
-                submitButton.disabled = false;
+                submitButton.disabled = availableServices.length === 0 && editingOrderId === null;
             }
         });
 
         cancelEditButton.addEventListener('click', resetOrderForm);
+        serviceSelect.addEventListener('change', updateServiceSummary);
+        quantityInput.addEventListener('input', updateServiceSummary);
         ordersApp.querySelector('[data-orders-refresh]').addEventListener('click', loadOrders);
         ordersSearch.addEventListener('input', applyOrderFilters);
         statusFilter.addEventListener('change', () => {
