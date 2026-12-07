@@ -388,6 +388,8 @@ if (ordersApp instanceof HTMLElement) {
                 window.requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }));
             }
         }
+
+
     };
 
     window.addEventListener('hashchange', setDashboardView);
@@ -1613,6 +1615,7 @@ if (customersPage instanceof HTMLElement) {
     const cashierNav = customersPage.querySelector('[data-customers-cashier-nav]');
     const ownerNav = customersPage.querySelector('[data-customers-owner-nav]');
     let allCustomers = [];
+    let canManageCustomers = false;
     let editingCustomerId = null;
 
     const request = async (path, method = 'GET', body = null) => {
@@ -1691,6 +1694,7 @@ if (customersPage instanceof HTMLElement) {
 
         if (visibleCustomers.length === 0) {
             const row = cloneTemplate(customersPage, '[data-customer-empty-template]');
+            row.querySelector('.owner-empty').colSpan = canManageCustomers ? 4 : 3;
             row.querySelector('[data-empty-message]').textContent = allCustomers.length === 0
                 ? 'Belum ada data pelanggan.'
                 : 'Pelanggan tidak ditemukan.';
@@ -1706,27 +1710,31 @@ if (customersPage instanceof HTMLElement) {
             row.querySelector('[data-customer-created]').textContent = Number.isNaN(createdAt.getTime())
                 ? '—'
                 : createdAt.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
-            row.querySelector('[data-customer-edit]').addEventListener('click', () => editCustomer(customer));
+            if (canManageCustomers) {
+                row.querySelector('[data-customer-edit]').addEventListener('click', () => editCustomer(customer));
 
-            const deleteButton = row.querySelector('[data-customer-delete]');
-            deleteButton.addEventListener('click', async () => {
-                if (!window.confirm(`Hapus data pelanggan ${customer.name}?`)) {
-                    return;
-                }
+                const deleteButton = row.querySelector('[data-customer-delete]');
+                deleteButton.addEventListener('click', async () => {
+                    if (!window.confirm(`Hapus data pelanggan ${customer.name}?`)) {
+                        return;
+                    }
 
-                deleteButton.disabled = true;
-                try {
-                    const result = await request(`/api/customers/${customer.id}`, 'DELETE');
-                    if (await loadCustomers()) {
-                        showCustomersFeedback(result.message);
-                    } else {
+                    deleteButton.disabled = true;
+                    try {
+                        const result = await request(`/api/customers/${customer.id}`, 'DELETE');
+                        if (await loadCustomers()) {
+                            showCustomersFeedback(result.message);
+                        } else {
+                            deleteButton.disabled = false;
+                        }
+                    } catch (error) {
+                        showCustomersFeedback(error instanceof Error ? error.message : 'Pelanggan gagal dihapus.', true);
                         deleteButton.disabled = false;
                     }
-                } catch (error) {
-                    showCustomersFeedback(error instanceof Error ? error.message : 'Pelanggan gagal dihapus.', true);
-                    deleteButton.disabled = false;
-                }
-            });
+                });
+            } else {
+                row.querySelector('[data-customer-actions]').remove();
+            }
             customersList.append(row);
         });
     };
@@ -1795,13 +1803,13 @@ if (customersPage instanceof HTMLElement) {
 
                 customersPage.querySelector('[data-customers-user-name]').textContent = user.name;
                 customersPage.querySelector('[data-customers-user-role]').textContent = isOwner ? 'Pemilik' : 'Kasir';
+                canManageCustomers = isCashier && !isOwner;
+                newCustomerButton.hidden = !canManageCustomers;
+                customersPage.querySelector('[data-customer-actions-heading]').hidden = !canManageCustomers;
                 customersPage.querySelectorAll('[data-customers-dashboard-link]').forEach((link) => {
                     link.href = isOwner ? '/owner-dashboard' : '/dashboard';
                 });
                 customersPage.querySelectorAll('[data-customers-orders-link]').forEach((link) => {
-                    link.href = isOwner ? '/owner-dashboard#orders' : '/dashboard#orders';
-                });
-                customersPage.querySelectorAll('[data-customers-payment-link]').forEach((link) => {
                     link.href = isOwner ? '/owner-dashboard#orders' : '/dashboard#orders';
                 });
                 cashierNav.hidden = isOwner;
@@ -1821,6 +1829,240 @@ if (customersPage instanceof HTMLElement) {
                 await request('/api/auth/logout', 'POST');
             } catch (error) {
                 showCustomersFeedback(error instanceof Error ? error.message : 'Logout gagal.', true);
+                button.disabled = false;
+                return;
+            }
+
+            sessionStorage.removeItem(tokenKey);
+            window.location.assign('/login');
+        });
+    }
+}
+
+const paymentsPage = document.querySelector('[data-payments-page]');
+
+if (paymentsPage instanceof HTMLElement) {
+    const token = sessionStorage.getItem(tokenKey);
+    const feedback = paymentsPage.querySelector('[data-payments-feedback]');
+    const paymentsList = paymentsPage.querySelector('[data-payments-list]');
+    const paymentsCount = paymentsPage.querySelector('[data-payments-count]');
+    const paymentsSearch = paymentsPage.querySelector('[data-payments-search]');
+    const paymentFilters = paymentsPage.querySelectorAll('[data-payment-filter]');
+    const cashierNav = paymentsPage.querySelector('[data-payments-cashier-nav]');
+    const ownerNav = paymentsPage.querySelector('[data-payments-owner-nav]');
+    const methodLabels = { tunai: 'Tunai', transfer: 'Transfer', qris: 'QRIS' };
+    let allOrders = [];
+    let canRecordPayments = false;
+    let activePaymentFilter = 'all';
+
+    const request = async (path, method = 'GET', body = null) => {
+        const headers = {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+        };
+        const options = { method, headers };
+
+        if (body !== null) {
+            headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(body);
+        }
+
+        const response = await fetch(path, options);
+        let payload;
+
+        try {
+            payload = await response.json();
+        } catch {
+            throw new Error('Server mengirim respons yang tidak dapat dibaca.');
+        }
+
+        if (response.status === 401) {
+            sessionStorage.removeItem(tokenKey);
+            window.location.assign('/login');
+            throw new Error('Sesi berakhir. Silakan masuk kembali.');
+        }
+
+        if (!response.ok) {
+            const validationMessage = Object.values(payload.errors ?? {})[0]?.[0];
+            throw new Error(validationMessage ?? payload.message ?? 'Permintaan gagal. Coba lagi.');
+        }
+
+        return payload;
+    };
+
+    const showPaymentsFeedback = (message, isError = false) => {
+        feedback.textContent = message;
+        feedback.classList.toggle('is-error', isError);
+        feedback.classList.toggle('is-success', !isError);
+        feedback.hidden = !message;
+    };
+
+    const formatPaymentCurrency = (value) => new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        maximumFractionDigits: 0,
+    }).format(Number(value));
+
+    const formatPaymentDate = (value, includeTime = false) => {
+        if (!value) {
+            return '—';
+        }
+
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) {
+            return '—';
+        }
+
+        return date.toLocaleString('id-ID', includeTime
+            ? { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }
+            : { day: 'numeric', month: 'short', year: 'numeric' });
+    };
+
+    const relevantOrders = () => allOrders.filter((order) => (
+        order.status !== 'dibatalkan' || order.payment_status === 'lunas'
+    ));
+
+    const renderPayments = () => {
+        const orders = relevantOrders();
+        const paidOrders = orders.filter((order) => order.payment_status === 'lunas');
+        const unpaidOrders = orders.filter((order) => order.payment_status !== 'lunas');
+        const filteredOrders = orders.filter((order) => {
+            const matchesFilter = activePaymentFilter === 'all'
+                || (activePaymentFilter === 'paid' && order.payment_status === 'lunas')
+                || (activePaymentFilter === 'unpaid' && order.payment_status !== 'lunas');
+            const query = paymentsSearch.value.trim().toLocaleLowerCase('id-ID');
+            const matchesSearch = `${order.order_code} ${order.customer_name} ${order.customer_phone ?? ''}`
+                .toLocaleLowerCase('id-ID')
+                .includes(query);
+
+            return matchesFilter && matchesSearch;
+        });
+
+        paymentsPage.querySelector('[data-payments-unpaid-count]').textContent = String(unpaidOrders.length);
+        paymentsPage.querySelector('[data-payments-unpaid-total]').textContent = formatPaymentCurrency(
+            unpaidOrders.reduce((sum, order) => sum + Number(order.total), 0),
+        );
+        paymentsPage.querySelector('[data-payments-paid-count]').textContent = String(paidOrders.length);
+        paymentsPage.querySelector('[data-payments-paid-total]').textContent = formatPaymentCurrency(
+            paidOrders.reduce((sum, order) => sum + Number(order.total), 0),
+        );
+        paymentsPage.querySelector('[data-payments-order-count]').textContent = String(orders.length);
+        paymentsCount.textContent = `${filteredOrders.length} dari ${orders.length} transaksi`;
+        paymentsList.replaceChildren();
+
+        if (filteredOrders.length === 0) {
+            const row = cloneTemplate(paymentsPage, '[data-payment-empty-template]');
+            row.querySelector('[data-empty-message]').textContent = orders.length === 0
+                ? 'Belum ada pesanan untuk ditagihkan.'
+                : 'Tidak ada pembayaran yang cocok dengan filter atau pencarian.';
+            paymentsList.append(row);
+            return;
+        }
+
+        filteredOrders.forEach((order) => {
+            const row = cloneTemplate(paymentsPage, '[data-payment-row-template]');
+            const isPaid = order.payment_status === 'lunas';
+            row.querySelector('[data-payment-code]').textContent = order.order_code;
+            row.querySelector('[data-payment-customer]').textContent = order.customer_name;
+            row.querySelector('[data-payment-phone]').textContent = order.customer_phone ?? 'Nomor tidak tersedia';
+            row.querySelector('[data-payment-created]').textContent = formatPaymentDate(order.created_at);
+            row.querySelector('[data-payment-total]').textContent = formatPaymentCurrency(order.total);
+            const status = row.querySelector('[data-payment-status]');
+            status.classList.add(isPaid ? 'payment-status-paid' : 'payment-status-unpaid');
+            status.textContent = isPaid ? 'Lunas' : 'Belum dibayar';
+            row.querySelector('[data-payment-method]').textContent = methodLabels[order.payment_method] ?? '—';
+            row.querySelector('[data-payment-paid-at]').textContent = formatPaymentDate(order.paid_at, true);
+
+            const form = row.querySelector('[data-payment-form]');
+            const readOnly = row.querySelector('[data-payment-readonly]');
+            form.hidden = isPaid || !canRecordPayments;
+            readOnly.hidden = !form.hidden;
+            readOnly.textContent = canRecordPayments ? '—' : 'Kasir';
+            form.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                const button = form.querySelector('button');
+                button.disabled = true;
+
+                try {
+                    const result = await request(`/api/orders/${order.id}/payment`, 'POST', {
+                        method: form.elements.method.value,
+                    });
+                    if (await loadPayments()) {
+                        showPaymentsFeedback(result.message);
+                    }
+                } catch (error) {
+                    showPaymentsFeedback(error instanceof Error ? error.message : 'Pembayaran gagal dicatat.', true);
+                } finally {
+                    button.disabled = false;
+                }
+            });
+            paymentsList.append(row);
+        });
+    };
+
+    const loadPayments = async () => {
+        showPaymentsFeedback('');
+        try {
+            const { data } = await request('/api/orders');
+            allOrders = data;
+            renderPayments();
+            return true;
+        } catch (error) {
+            showPaymentsFeedback(`Pembayaran gagal dimuat: ${error instanceof Error ? error.message : 'Terjadi kesalahan.'}`, true);
+            return false;
+        }
+    };
+
+    paymentFilters.forEach((button) => {
+        button.addEventListener('click', () => {
+            activePaymentFilter = button.dataset.paymentFilter;
+            paymentFilters.forEach((filter) => {
+                const isCurrent = filter === button;
+                filter.classList.toggle('is-current', isCurrent);
+                filter.setAttribute('aria-pressed', String(isCurrent));
+            });
+            renderPayments();
+        });
+    });
+    paymentsSearch.addEventListener('input', renderPayments);
+    paymentsPage.querySelector('[data-payments-refresh]').addEventListener('click', loadPayments);
+
+    if (!token) {
+        window.location.assign('/login');
+    } else {
+        request('/api/auth/me')
+            .then(({ user }) => {
+                const roles = user.roles ?? [];
+                const isOwner = roles.includes('PEMILIK');
+                const isCashier = roles.includes('KASIR') && !isOwner;
+
+                if (!isOwner && !isCashier) {
+                    window.location.replace('/login');
+                    return;
+                }
+
+                paymentsPage.querySelector('[data-payments-user-name]').textContent = user.name;
+                paymentsPage.querySelector('[data-payments-user-role]').textContent = isOwner ? 'Pemilik' : 'Kasir';
+                paymentsPage.querySelectorAll('[data-payments-dashboard-link]').forEach((link) => {
+                    link.href = isOwner ? '/owner-dashboard' : '/dashboard';
+                });
+                cashierNav.hidden = isOwner;
+                ownerNav.hidden = !isOwner;
+                canRecordPayments = isCashier;
+                loadPayments();
+            })
+            .catch((error) => {
+                showPaymentsFeedback(`Sesi tidak dapat diperiksa: ${error instanceof Error ? error.message : 'Terjadi kesalahan.'}`, true);
+            });
+
+        paymentsPage.querySelector('[data-payments-logout]').addEventListener('click', async (event) => {
+            const button = event.currentTarget;
+            button.disabled = true;
+
+            try {
+                await request('/api/auth/logout', 'POST');
+            } catch (error) {
+                showPaymentsFeedback(error instanceof Error ? error.message : 'Logout gagal.', true);
                 button.disabled = false;
                 return;
             }

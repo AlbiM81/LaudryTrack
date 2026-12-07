@@ -214,6 +214,14 @@ class OrderController extends Controller
             $attributes['customer_whatsapp_opt_in'] = (bool) $attributes['customer_whatsapp_opt_in'];
         }
 
+        if (
+            $order->payment_status === 'lunas'
+            && isset($attributes['total'])
+            && number_format((float) $attributes['total'], 2, '.', '') !== number_format((float) $order->total, 2, '.', '')
+        ) {
+            abort(422, 'Total pesanan yang sudah lunas tidak dapat diubah.');
+        }
+
         $nextStatus = $attributes['status'] ?? $previousStatus;
         if (in_array($nextStatus, ['selesai', 'diambil'], true)) {
             if (! in_array($previousStatus, ['selesai', 'diambil'], true)) {
@@ -261,6 +269,38 @@ class OrderController extends Controller
         return response()->json([
             'message' => 'Pesanan berhasil dibatalkan.',
             'data' => $order->refresh(),
+        ]);
+    }
+
+    public function recordPayment(Request $request, Order $order): JsonResponse
+    {
+        $ownerId = $this->currentLaundryOwnerId($request);
+        $this->ensureOwnedBy($order, $ownerId);
+        $validated = $request->validate([
+            'method' => ['required', Rule::in(['tunai', 'transfer', 'qris'])],
+        ]);
+
+        $order = DB::transaction(function () use ($order, $ownerId, $validated): Order {
+            $lockedOrder = Order::query()
+                ->where('owner_id', $ownerId)
+                ->lockForUpdate()
+                ->findOrFail($order->id);
+
+            abort_if($lockedOrder->status === 'dibatalkan', 422, 'Pembayaran pesanan yang dibatalkan tidak dapat dicatat.');
+            abort_if($lockedOrder->payment_status === 'lunas', 422, 'Pesanan ini sudah lunas.');
+
+            $lockedOrder->update([
+                'payment_status' => 'lunas',
+                'payment_method' => $validated['method'],
+                'paid_at' => now('Asia/Jakarta'),
+            ]);
+
+            return $lockedOrder->refresh();
+        });
+
+        return response()->json([
+            'message' => 'Pembayaran berhasil dicatat.',
+            'data' => $order,
         ]);
     }
 

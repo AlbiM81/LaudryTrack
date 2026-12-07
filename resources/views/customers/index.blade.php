@@ -15,13 +15,14 @@
                 <a href="/dashboard" data-customers-dashboard-link>Dashboard</a>
                 <a href="/dashboard#orders" data-customers-orders-link>Pesanan</a>
                 <a class="is-current" href="{{ route('customers.page') }}" aria-current="page">Pelanggan</a>
-                <a href="/dashboard#orders" data-customers-payment-link>Pembayaran</a>
+                <a href="{{ route('payments.page') }}">Pembayaran</a>
             </nav>
             <nav class="owner-nav" aria-label="Navigasi pemilik" data-customers-owner-nav hidden>
                 <a href="/owner-dashboard" data-customers-dashboard-link>Dashboard</a>
                 <a href="/owner-dashboard#orders" data-customers-orders-link>Pesanan</a>
                 <a href="/owner-dashboard#services">Layanan</a>
                 <a class="is-current" href="{{ route('customers.page') }}" aria-current="page">Pelanggan</a>
+                <a href="{{ route('payments.page') }}">Pembayaran</a>
                 <span aria-disabled="true" title="Laporan belum tersedia">Laporan</span>
                 <a href="/owner-users">Pengguna</a>
             </nav>
@@ -41,7 +42,7 @@
                 </div>
                 <div class="owner-heading-actions">
                     <button class="owner-refresh" type="button" data-customers-refresh>Muat ulang</button>
-                    <button class="owner-button" type="button" data-customer-new>+ Tambah pelanggan</button>
+                    <button class="owner-button" type="button" data-customer-new hidden>+ Tambah pelanggan</button>
                 </div>
             </header>
 
@@ -90,7 +91,7 @@
                                 <th>Nama</th>
                                 <th>Nomor telepon</th>
                                 <th>Terdaftar</th>
-                                <th>Aksi</th>
+                                <th data-customer-actions-heading>Aksi</th>
                             </tr>
                         </thead>
                         <tbody data-customers-list>
@@ -106,7 +107,7 @@
                 <td data-label="Nama" data-customer-name></td>
                 <td data-label="Nomor telepon" data-customer-phone></td>
                 <td data-label="Terdaftar" data-customer-created></td>
-                <td data-label="Aksi">
+                <td data-label="Aksi" data-customer-actions>
                     <div class="service-actions">
                         <button class="owner-button" type="button" data-customer-edit>Ubah</button>
                         <button class="owner-button service-delete-button" type="button" data-customer-delete>Hapus</button>

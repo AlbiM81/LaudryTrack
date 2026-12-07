@@ -10,6 +10,7 @@ Route::view('/owner-dashboard', 'owner-dashboard')->name('owner.dashboard');
 Route::view('/owner-users', 'owner-dashboard.users')->name('owner.users');
 Route::view('/orders', 'orders.index')->name('orders.page');
 Route::view('/customers', 'customers.index')->name('customers.page');
+Route::view('/payments', 'payments.index')->name('payments.page');
 
 Route::get('/register', [OwnerAccountController::class, 'create'])->name('register');
 Route::post('/register', [OwnerAccountController::class, 'store'])

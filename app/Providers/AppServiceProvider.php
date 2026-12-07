@@ -24,5 +24,6 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('access-owner', fn (User $user): bool => $user->hasRole('PEMILIK'));
         Gate::define('access-staff', fn (User $user): bool => $user->hasAnyRole(['KASIR', 'PEMILIK']));
         Gate::define('manage-orders', fn (User $user): bool => $user->hasRole('KASIR') && ! $user->hasRole('PEMILIK'));
+        Gate::define('manage-customers', fn (User $user): bool => $user->hasRole('KASIR') && ! $user->hasRole('PEMILIK'));
     }
 }

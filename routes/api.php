@@ -2,8 +2,8 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CashierAccountController;
-use App\Http\Controllers\OrderController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ServiceController;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -24,10 +24,12 @@ Route::middleware('auth:sanctum')->group(function () {
         ->controller(CustomerController::class)
         ->group(function () {
             Route::get('/', 'index')->name('index');
-            Route::post('/', 'store')->name('store');
             Route::get('/{customer}', 'show')->name('show');
-            Route::match(['put', 'patch'], '/{customer}', 'update')->name('update');
-            Route::delete('/{customer}', 'destroy')->name('destroy');
+            Route::middleware('can:manage-customers')->group(function () {
+                Route::post('/', 'store')->name('store');
+                Route::match(['put', 'patch'], '/{customer}', 'update')->name('update');
+                Route::delete('/{customer}', 'destroy')->name('destroy');
+            });
         });
 
     Route::middleware('can:access-staff')
@@ -53,6 +55,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::middleware('can:manage-orders')->group(function () {
                 Route::post('/', 'store')->name('store');
                 Route::match(['put', 'patch'], '/{order}', 'update')->name('update');
+                Route::post('/{order}/payment', 'recordPayment')->name('payment');
                 Route::delete('/{order}', 'destroy')->name('destroy');
             });
         });
