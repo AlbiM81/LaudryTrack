@@ -316,6 +316,7 @@ if (ordersApp instanceof HTMLElement) {
     const form = ordersApp.querySelector('[data-order-form]');
     const submitButton = ordersApp.querySelector('[data-order-submit]');
     const cancelEditButton = ordersApp.querySelector('[data-order-cancel-edit]');
+    const customerSelect = ordersApp.querySelector('[data-order-customer-select]');
     const serviceSelect = ordersApp.querySelector('[data-order-service]');
     const quantityInput = ordersApp.querySelector('#quantity');
     const serviceSummary = ordersApp.querySelector('[data-order-service-summary]');
@@ -335,8 +336,10 @@ if (ordersApp instanceof HTMLElement) {
     let editingOrderId = null;
     let allOrders = [];
     let availableServices = [];
+    let managedCustomers = [];
     let serviceLoadPromise = null;
     let loadManagedServices = async () => {};
+    let loadManagedCustomers = async () => {};
 
     const setDashboardView = () => {
         const isNewOrderView = window.location.hash === '#order-form';
@@ -436,6 +439,26 @@ if (ordersApp instanceof HTMLElement) {
         currency: 'IDR',
         maximumFractionDigits: 2,
     }).format(Number(amount));
+
+    loadManagedCustomers = async () => {
+        try {
+            const selectedCustomerId = customerSelect.value;
+            const { data: customers } = await request('/api/customers');
+            managedCustomers = customers;
+            customerSelect.replaceChildren(new Option('Pelanggan baru atau isi manual', ''));
+
+            customers.forEach((customer) => {
+                const option = new Option(`${customer.name} · ${customer.phone_number}`, String(customer.id));
+                customerSelect.add(option);
+            });
+
+            customerSelect.value = selectedCustomerId;
+            return true;
+        } catch (error) {
+            showOrdersFeedback(`Daftar pelanggan gagal dimuat: ${error instanceof Error ? error.message : 'Terjadi kesalahan.'}`, true);
+            return false;
+        }
+    };
 
     if (servicesPage) {
         const servicesTable = servicesPage.querySelector('[data-services-list]');
@@ -698,6 +721,9 @@ if (ordersApp instanceof HTMLElement) {
             newOrderLink.setAttribute('aria-expanded', 'true');
             form.elements.customer_name.value = order.customer_name;
             form.elements.customer_phone.value = order.customer_phone ?? '';
+            const orderPhone = (order.customer_phone ?? '').replace(/\D/g, '');
+            const matchedCustomer = managedCustomers.find((customer) => customer.phone_number.replace(/\D/g, '') === orderPhone);
+            customerSelect.value = matchedCustomer ? String(matchedCustomer.id) : '';
             form.elements.customer_phone.required = !order.customer_phone;
             form.elements.customer_whatsapp_opt_in.checked = Boolean(order.customer_whatsapp_opt_in);
             quantityInput.value = order.quantity ?? order.weight_kg;
@@ -839,6 +865,7 @@ if (ordersApp instanceof HTMLElement) {
                 }
                 ownerNote.hidden = canManageOrders;
                 setDashboardView();
+                loadManagedCustomers();
                 if (canManageOrders) {
                     serviceLoadPromise = loadServices();
                 } else if (isOwner) {
@@ -878,6 +905,7 @@ if (ordersApp instanceof HTMLElement) {
                 resetOrderForm();
                 showOrdersFeedback(result.message);
                 await loadOrders();
+                await loadManagedCustomers();
             } catch (error) {
                 showOrdersFeedback(error instanceof Error ? error.message : 'Pesanan gagal disimpan.', true);
             } finally {
@@ -886,6 +914,15 @@ if (ordersApp instanceof HTMLElement) {
         });
 
         cancelEditButton.addEventListener('click', resetOrderForm);
+        customerSelect.addEventListener('change', () => {
+            const customer = managedCustomers.find((item) => String(item.id) === customerSelect.value);
+            if (!customer) {
+                return;
+            }
+
+            form.elements.customer_name.value = customer.name;
+            form.elements.customer_phone.value = customer.phone_number;
+        });
         serviceSelect.addEventListener('change', updateServiceSummary);
         quantityInput.addEventListener('input', updateServiceSummary);
         ordersApp.querySelector('[data-orders-refresh]').addEventListener('click', loadOrders);
@@ -1459,6 +1496,8 @@ if (cashierDashboard instanceof HTMLElement) {
                         } else {
                             toggleButton.disabled = false;
                         }
+
+
                     } catch (error) {
                         showUsersFeedback(error instanceof Error ? error.message : 'Status akun gagal diperbarui.', true);
                         toggleButton.disabled = false;
@@ -1556,3 +1595,238 @@ if (cashierDashboard instanceof HTMLElement) {
             });
         }
     }
+
+const customersPage = document.querySelector('[data-customers-page]');
+
+if (customersPage instanceof HTMLElement) {
+    const token = sessionStorage.getItem(tokenKey);
+    const feedback = customersPage.querySelector('[data-customers-feedback]');
+    const customersList = customersPage.querySelector('[data-customers-list]');
+    const customersCount = customersPage.querySelector('[data-customers-count]');
+    const customersSearch = customersPage.querySelector('[data-customers-search]');
+    const customerForm = customersPage.querySelector('[data-customer-form]');
+    const customerFormPanel = customersPage.querySelector('[data-customer-form-panel]');
+    const customerFormTitle = customersPage.querySelector('#customer-form-title');
+    const newCustomerButton = customersPage.querySelector('[data-customer-new]');
+    const submitCustomerButton = customersPage.querySelector('[data-customer-submit]');
+    const cancelCustomerButton = customersPage.querySelector('[data-customer-cancel]');
+    const cashierNav = customersPage.querySelector('[data-customers-cashier-nav]');
+    const ownerNav = customersPage.querySelector('[data-customers-owner-nav]');
+    let allCustomers = [];
+    let editingCustomerId = null;
+
+    const request = async (path, method = 'GET', body = null) => {
+        const headers = {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+        };
+        const options = { method, headers };
+
+        if (body !== null) {
+            headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(body);
+        }
+
+        const response = await fetch(path, options);
+        let payload;
+
+        try {
+            payload = await response.json();
+        } catch {
+            throw new Error('Server mengirim respons yang tidak dapat dibaca.');
+        }
+
+        if (response.status === 401) {
+            sessionStorage.removeItem(tokenKey);
+            window.location.assign('/login');
+            throw new Error('Sesi berakhir. Silakan masuk kembali.');
+        }
+
+        if (!response.ok) {
+            const validationMessage = Object.values(payload.errors ?? {})[0]?.[0];
+            throw new Error(validationMessage ?? payload.message ?? 'Permintaan gagal. Coba lagi.');
+        }
+
+        return payload;
+    };
+
+    const showCustomersFeedback = (message, isError = false) => {
+        feedback.textContent = message;
+        feedback.classList.toggle('is-error', isError);
+        feedback.classList.toggle('is-success', !isError);
+        feedback.hidden = !message;
+    };
+
+    const resetCustomerForm = () => {
+        customerForm.reset();
+        customerForm.hidden = true;
+        customerFormPanel.hidden = true;
+        editingCustomerId = null;
+        customerFormTitle.textContent = 'Tambah pelanggan';
+        submitCustomerButton.textContent = 'Simpan pelanggan';
+        newCustomerButton.textContent = '+ Tambah pelanggan';
+    };
+
+    const editCustomer = (customer) => {
+        customerForm.reset();
+        editingCustomerId = customer.id;
+        customerForm.elements.name.value = customer.name;
+        customerForm.elements.phone_number.value = customer.phone_number;
+        customerForm.hidden = false;
+        customerFormPanel.hidden = false;
+        customerFormTitle.textContent = `Ubah data ${customer.name}`;
+        submitCustomerButton.textContent = 'Simpan perubahan';
+        customerForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+
+    const renderCustomers = () => {
+        const query = customersSearch.value.trim().toLocaleLowerCase('id-ID');
+        const visibleCustomers = allCustomers.filter((customer) => (
+            customer.name.toLocaleLowerCase('id-ID').includes(query)
+            || customer.phone_number.toLocaleLowerCase('id-ID').includes(query)
+        ));
+
+        customersCount.textContent = `${allCustomers.length} pelanggan`;
+        customersList.replaceChildren();
+
+        if (visibleCustomers.length === 0) {
+            const row = cloneTemplate(customersPage, '[data-customer-empty-template]');
+            row.querySelector('[data-empty-message]').textContent = allCustomers.length === 0
+                ? 'Belum ada data pelanggan.'
+                : 'Pelanggan tidak ditemukan.';
+            customersList.append(row);
+            return;
+        }
+
+        visibleCustomers.forEach((customer) => {
+            const row = cloneTemplate(customersPage, '[data-customer-row-template]');
+            row.querySelector('[data-customer-name]').textContent = customer.name;
+            row.querySelector('[data-customer-phone]').textContent = customer.phone_number;
+            const createdAt = new Date(customer.created_at);
+            row.querySelector('[data-customer-created]').textContent = Number.isNaN(createdAt.getTime())
+                ? '—'
+                : createdAt.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+            row.querySelector('[data-customer-edit]').addEventListener('click', () => editCustomer(customer));
+
+            const deleteButton = row.querySelector('[data-customer-delete]');
+            deleteButton.addEventListener('click', async () => {
+                if (!window.confirm(`Hapus data pelanggan ${customer.name}?`)) {
+                    return;
+                }
+
+                deleteButton.disabled = true;
+                try {
+                    const result = await request(`/api/customers/${customer.id}`, 'DELETE');
+                    if (await loadCustomers()) {
+                        showCustomersFeedback(result.message);
+                    } else {
+                        deleteButton.disabled = false;
+                    }
+                } catch (error) {
+                    showCustomersFeedback(error instanceof Error ? error.message : 'Pelanggan gagal dihapus.', true);
+                    deleteButton.disabled = false;
+                }
+            });
+            customersList.append(row);
+        });
+    };
+
+    const loadCustomers = async () => {
+        showCustomersFeedback('');
+        try {
+            const { data } = await request('/api/customers');
+            allCustomers = data;
+            renderCustomers();
+            return true;
+        } catch (error) {
+            showCustomersFeedback(`Data pelanggan gagal dimuat: ${error instanceof Error ? error.message : 'Terjadi kesalahan.'}`, true);
+            return false;
+        }
+    };
+
+    newCustomerButton.addEventListener('click', () => {
+        if (!customerForm.hidden && editingCustomerId === null) {
+            resetCustomerForm();
+            return;
+        }
+
+        resetCustomerForm();
+        customerForm.hidden = false;
+        customerFormPanel.hidden = false;
+        customerForm.elements.name.focus();
+    });
+    cancelCustomerButton.addEventListener('click', resetCustomerForm);
+    customersSearch.addEventListener('input', renderCustomers);
+
+    customerForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        submitCustomerButton.disabled = true;
+        const values = Object.fromEntries(new FormData(customerForm).entries());
+
+        try {
+            const result = editingCustomerId
+                ? await request(`/api/customers/${editingCustomerId}`, 'PATCH', values)
+                : await request('/api/customers', 'POST', values);
+            resetCustomerForm();
+            const loaded = await loadCustomers();
+            if (loaded) {
+                showCustomersFeedback(result.message);
+            }
+        } catch (error) {
+            showCustomersFeedback(error instanceof Error ? error.message : 'Pelanggan gagal disimpan.', true);
+        } finally {
+            submitCustomerButton.disabled = false;
+        }
+    });
+
+    if (!token) {
+        window.location.assign('/login');
+    } else {
+        request('/api/auth/me')
+            .then(({ user }) => {
+                const roles = user.roles ?? [];
+                const isOwner = roles.includes('PEMILIK');
+                const isCashier = roles.includes('KASIR');
+
+                if (!isOwner && !isCashier) {
+                    window.location.replace('/login');
+                    return;
+                }
+
+                customersPage.querySelector('[data-customers-user-name]').textContent = user.name;
+                customersPage.querySelector('[data-customers-user-role]').textContent = isOwner ? 'Pemilik' : 'Kasir';
+                customersPage.querySelectorAll('[data-customers-dashboard-link]').forEach((link) => {
+                    link.href = isOwner ? '/owner-dashboard' : '/dashboard';
+                });
+                customersPage.querySelectorAll('[data-customers-orders-link]').forEach((link) => {
+                    link.href = isOwner ? '/owner-dashboard#orders' : '/dashboard#orders';
+                });
+                customersPage.querySelectorAll('[data-customers-payment-link]').forEach((link) => {
+                    link.href = isOwner ? '/owner-dashboard#orders' : '/dashboard#orders';
+                });
+                cashierNav.hidden = isOwner;
+                ownerNav.hidden = !isOwner;
+                loadCustomers();
+            })
+            .catch((error) => {
+                showCustomersFeedback(`Sesi tidak dapat diperiksa: ${error instanceof Error ? error.message : 'Terjadi kesalahan.'}`, true);
+            });
+
+        customersPage.querySelector('[data-customers-refresh]').addEventListener('click', loadCustomers);
+        customersPage.querySelector('[data-customers-logout]').addEventListener('click', async (event) => {
+            const button = event.currentTarget;
+            button.disabled = true;
+
+            try {
+                await request('/api/auth/logout', 'POST');
+            } catch (error) {
+                showCustomersFeedback(error instanceof Error ? error.message : 'Logout gagal.', true);
+                button.disabled = false;
+                return;
+            }
+
+            sessionStorage.removeItem(tokenKey);
+            window.location.assign('/login');
+        });
+    }
+}

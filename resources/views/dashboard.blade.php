@@ -14,7 +14,7 @@
             <nav class="cashier-nav" aria-label="Navigasi kasir">
                 <a class="is-current" href="#dashboard" aria-current="page" data-dashboard-view-link="dashboard">Dashboard</a>
                 <a href="#orders" data-dashboard-view-link="orders">Pesanan</a>
-                <a href="#orders">Pelanggan</a>
+                <a href="{{ route('customers.page') }}">Pelanggan</a>
                 <a href="#orders">Pembayaran</a>
             </nav>
             <div class="cashier-profile">
@@ -44,7 +44,7 @@
                     <strong>Catat pembayaran</strong>
                     <span>Lihat dan kelola pesanan</span>
                 </a>
-                <a class="cashier-shortcut" href="#orders">
+                <a class="cashier-shortcut" href="{{ route('customers.page') }}">
                     <strong>Pelanggan</strong>
                     <span>Kelola data pelanggan</span>
                 </a>

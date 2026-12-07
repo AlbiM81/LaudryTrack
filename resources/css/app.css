@@ -763,9 +763,14 @@ input {
 }
 
 .cashier-sidebar {
+    position: sticky;
+    top: 0;
+    align-self: start;
     display: flex;
     flex-direction: column;
+    height: 100vh;
     min-width: 0;
+    overflow-y: auto;
     padding: 28px 14px 18px;
     border-right: 1px solid #e6dfd3;
     background: #eee8dc;
@@ -790,6 +795,11 @@ input {
     color: #294361;
     font-size: 0.84rem;
     text-decoration: none;
+}
+
+[data-customers-page] .cashier-nav[hidden],
+[data-customers-page] .owner-nav[hidden] {
+    display: none !important;
 }
 
 .cashier-nav a:hover {
@@ -1216,7 +1226,12 @@ input {
     }
 
     .cashier-sidebar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
         display: block;
+        height: auto;
+        overflow: visible;
         padding: 15px 18px 0;
         border-right: 0;
         border-bottom: 1px solid #e6dfd3;
@@ -1530,9 +1545,14 @@ input {
 }
 
 .owner-sidebar {
+    position: sticky;
+    top: 0;
+    align-self: start;
     display: flex;
     flex-direction: column;
+    height: 100vh;
     min-width: 0;
+    overflow-y: auto;
     padding: 28px 14px 18px;
     border-right: 1px solid #e6dfd3;
     background: #eee8dc;
@@ -2015,6 +2035,10 @@ input {
     padding-bottom: 14px;
 }
 
+.customers-list-heading {
+    align-items: flex-end;
+}
+
 .owner-orders-panel {
     scroll-margin-top: 20px;
 }
@@ -2062,7 +2086,12 @@ input {
     }
 
     .owner-sidebar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
         display: block;
+        height: auto;
+        overflow: visible;
         padding: 15px 18px 0;
         border-right: 0;
         border-bottom: 1px solid #e6dfd3;
@@ -2117,6 +2146,15 @@ input {
 
     .owner-heading h1 {
         font-size: 1.7rem;
+    }
+
+    .customers-list-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .customers-list-heading .orders-search {
+        width: 100%;
     }
 
     .owner-heading-actions {
