@@ -43,6 +43,11 @@
                     <strong data-summary-pending>0</strong>
                     <small>Perlu segera diproses</small>
                 </article>
+                <article class="orders-summary-card orders-summary-late">
+                    <span>Terlambat</span>
+                    <strong data-summary-late>0</strong>
+                    <small>Melewati tanggal estimasi</small>
+                </article>
             </section>
         @endunless
 
@@ -56,6 +61,15 @@
                         <label for="customer_name">Nama pelanggan</label>
                         <input id="customer_name" name="customer_name" maxlength="255" required>
                     </div>
+                    <div class="order-form-field">
+                        <label for="customer_phone">Nomor telepon / WhatsApp pelanggan</label>
+                        <input id="customer_phone" name="customer_phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" pattern="\+?[0-9]{8,15}" placeholder="081234567890" required>
+                        <small>Nomor diperlukan. Notifikasi otomatis hanya dikirim jika pelanggan menyetujuinya.</small>
+                    </div>
+                    <label class="order-whatsapp-consent">
+                        <input name="customer_whatsapp_opt_in" type="checkbox" value="1">
+                        <span>Pelanggan setuju menerima pemberitahuan status pesanan melalui WhatsApp (opsional).</span>
+                    </label>
                     <div class="order-form-field">
                         <label for="service_id">Layanan</label>
                         <select id="service_id" name="service_id" data-order-service required disabled>
@@ -100,6 +114,7 @@
                         <button type="button" data-orders-status-tab="diproses" aria-pressed="false">Diproses</button>
                         <button type="button" data-orders-status-tab="selesai" aria-pressed="false">Selesai</button>
                         <button type="button" data-orders-status-tab="diambil" aria-pressed="false">Diambil</button>
+                        <button type="button" data-orders-status-tab="terlambat" aria-pressed="false">Terlambat</button>
                         <button type="button" data-orders-status-tab="dibatalkan" aria-pressed="false">Dibatalkan</button>
                     </nav>
                     <label class="orders-search">
@@ -112,6 +127,7 @@
                             <option value="diproses">Diproses</option>
                             <option value="selesai">Selesai</option>
                             <option value="diambil">Diambil</option>
+                            <option value="terlambat">Terlambat</option>
                             <option value="dibatalkan">Dibatalkan</option>
                     </select>
                 </div>
@@ -125,11 +141,12 @@
                                 <th>Jumlah</th>
                                 <th>Total</th>
                                 <th>Status</th>
+                                <th>Ketepatan</th>
                                 <th>Aksi</th>
                             </tr>
                         </thead>
                         <tbody data-orders-list>
-                            <tr><td class="orders-empty" colspan="7">Memuat pesanan...</td></tr>
+                            <tr><td class="orders-empty" colspan="8">Memuat pesanan...</td></tr>
                         </tbody>
                     </table>
                 </div>

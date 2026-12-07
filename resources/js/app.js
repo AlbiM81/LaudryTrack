@@ -12,6 +12,42 @@ const cloneTemplate = (container, selector) => {
     return template.content.firstElementChild.cloneNode(true);
 };
 
+const formatDateOnly = (value) => {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return '—';
+    }
+
+    const [year, month, day] = value.split('-').map(Number);
+    return new Intl.DateTimeFormat('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    }).format(new Date(year, month - 1, day));
+};
+
+const getOrderTimeliness = (order) => {
+    if (order.is_late) {
+        return { state: 'late', label: 'Terlambat' };
+    }
+
+    if (order.status === 'menunggu') {
+        return { state: 'empty', label: '' };
+    }
+
+    if (!order.estimated_ready_at) {
+        return { state: 'unknown', label: 'Belum diestimasi' };
+    }
+
+    return { state: 'on-time', label: 'Tepat waktu' };
+};
+
+const renderOrderTimeliness = (element, order) => {
+    const timeliness = getOrderTimeliness(order);
+    element.className = `order-timeliness order-timeliness-${timeliness.state}`;
+    element.textContent = timeliness.label;
+    element.hidden = timeliness.label === '';
+};
+
 const publicTrackingForm = document.querySelector('[data-public-tracking-form]');
 
 if (publicTrackingForm instanceof HTMLFormElement) {
@@ -43,6 +79,7 @@ if (publicTrackingForm instanceof HTMLFormElement) {
         previewProgress.hidden = false;
         previewCancelled.hidden = true;
         previewNote.textContent = 'Contoh tampilan pelacakan pesanan';
+        previewNote.classList.remove('is-late');
         previewProgress.querySelectorAll('[data-tracking-preview-step]').forEach((step) => {
             const stepIndex = progressStatuses.indexOf(step.dataset.trackingPreviewStep);
             step.classList.toggle('is-done', stepIndex < 1);
@@ -59,7 +96,12 @@ if (publicTrackingForm instanceof HTMLFormElement) {
         previewStatus.dataset.status = order.status;
         previewProgress.hidden = order.status === 'dibatalkan';
         previewCancelled.hidden = order.status !== 'dibatalkan';
-        previewNote.textContent = 'Status terbaru pesanan Anda';
+        previewNote.textContent = order.is_late
+            ? `Terlambat dari estimasi ${formatDateOnly(order.estimated_ready_at)}`
+            : order.estimated_ready_at
+                ? `Estimasi selesai ${formatDateOnly(order.estimated_ready_at)}`
+                : 'Status terbaru pesanan Anda';
+        previewNote.classList.toggle('is-late', Boolean(order.is_late));
         previewProgress.querySelectorAll('[data-tracking-preview-step]').forEach((step) => {
             const stepIndex = progressStatuses.indexOf(step.dataset.trackingPreviewStep);
             step.classList.toggle('is-done', currentIndex >= 0 && stepIndex < currentIndex);
@@ -288,6 +330,7 @@ if (ordersApp instanceof HTMLElement) {
     const summaryTotal = ordersApp.querySelector('[data-summary-total]');
     const summaryActive = ordersApp.querySelector('[data-summary-active]');
     const summaryPending = ordersApp.querySelector('[data-summary-pending]');
+    const summaryLate = ordersApp.querySelector('[data-summary-late]');
     let canManageOrders = false;
     let editingOrderId = null;
     let allOrders = [];
@@ -519,6 +562,7 @@ if (ordersApp instanceof HTMLElement) {
     const resetOrderForm = () => {
         form.reset();
         editingOrderId = null;
+        form.elements.customer_phone.required = true;
         clearLegacyServiceOption();
         serviceSelect.value = '';
         submitButton.disabled = availableServices.length === 0;
@@ -601,13 +645,30 @@ if (ordersApp instanceof HTMLElement) {
                 ['Kode order', order.order_code],
                 ['Pelanggan', order.customer_name],
                 ['Layanan', order.service_type],
+                ['Nomor WhatsApp', order.customer_phone || '—'],
                 ['Jumlah', `${order.quantity ?? order.weight_kg} ${order.unit ?? 'kg'}`],
                 ['Harga per satuan', formatCurrency(order.unit_price ?? order.price_per_kg)],
                 ['Estimasi', order.estimated_days ? `${order.estimated_days} hari` : '—'],
+                ['Perkiraan selesai', formatDateOnly(order.estimated_ready_at)],
+                ['Ketepatan', getOrderTimeliness(order).label],
                 ['Total', formatCurrency(order.total)],
                 ['Status', order.status],
                 ['Dibuat', new Date(order.created_at).toLocaleString('id-ID')],
             ];
+            (order.notifications ?? []).forEach((notification) => {
+                fields.push([
+                    notification.event === 'late' ? 'Notifikasi terlambat' : 'Notifikasi selesai',
+                    notification.status === 'sent'
+                        ? `Terkirim${notification.sent_at ? ` (${new Date(notification.sent_at).toLocaleString('id-ID')})` : ''}`
+                        : notification.status === 'queued'
+                            ? 'Dalam antrean'
+                            : notification.status === 'failed'
+                                ? `Gagal dikirim: ${notification.reason || 'Periksa konfigurasi WhatsApp.'}`
+                                : notification.status === 'skipped'
+                                    ? 'Dilewati'
+                                    : 'Menunggu konfigurasi',
+                ]);
+            });
             detailContent.replaceChildren();
 
             fields.forEach(([label, value]) => {
@@ -636,6 +697,9 @@ if (ordersApp instanceof HTMLElement) {
             newOrderLink.textContent = 'Tutup form';
             newOrderLink.setAttribute('aria-expanded', 'true');
             form.elements.customer_name.value = order.customer_name;
+            form.elements.customer_phone.value = order.customer_phone ?? '';
+            form.elements.customer_phone.required = !order.customer_phone;
+            form.elements.customer_whatsapp_opt_in.checked = Boolean(order.customer_whatsapp_opt_in);
             quantityInput.value = order.quantity ?? order.weight_kg;
             if (order.service_id && availableServices.some((service) => service.id === order.service_id)) {
                 serviceSelect.value = String(order.service_id);
@@ -692,6 +756,10 @@ if (ordersApp instanceof HTMLElement) {
             const statusBadge = row.querySelector('[data-order-status]');
             statusBadge.className = `order-status order-status-${order.status}`;
             statusBadge.textContent = order.status;
+            renderOrderTimeliness(row.querySelector('[data-order-timeliness]'), order);
+            row.querySelector('[data-order-estimate]').textContent = order.estimated_ready_at
+                ? `Estimasi ${formatDateOnly(order.estimated_ready_at)}`
+                : 'Estimasi belum tersedia';
             row.querySelector('[data-order-action="detail"]').addEventListener('click', () => showOrderDetail(order.id));
             const editButton = row.querySelector('[data-order-action="edit"]');
             const cancelButton = row.querySelector('[data-order-action="cancel"]');
@@ -704,7 +772,7 @@ if (ordersApp instanceof HTMLElement) {
     };
 
     const updateSummary = () => {
-        if (!summaryTotal || !summaryActive || !summaryPending) {
+        if (!summaryTotal || !summaryActive || !summaryPending || !summaryLate) {
             return;
         }
         summaryTotal.textContent = String(allOrders.length);
@@ -712,6 +780,7 @@ if (ordersApp instanceof HTMLElement) {
             order.status !== 'dibatalkan' && order.status !== 'diambil'
         )).length);
         summaryPending.textContent = String(allOrders.filter((order) => order.status === 'menunggu').length);
+        summaryLate.textContent = String(allOrders.filter((order) => order.is_late).length);
     };
 
     const applyOrderFilters = () => {
@@ -724,7 +793,9 @@ if (ordersApp instanceof HTMLElement) {
                 order.service_type,
             ].some((value) => value.toLocaleLowerCase('id-ID').includes(searchTerm));
 
-            return matchesSearch && (!selectedStatus || order.status === selectedStatus);
+            const matchesStatus = !selectedStatus
+                || (selectedStatus === 'terlambat' ? order.is_late : order.status === selectedStatus);
+            return matchesSearch && matchesStatus;
         });
 
         renderOrders(filteredOrders);
@@ -785,6 +856,10 @@ if (ordersApp instanceof HTMLElement) {
             const values = Object.fromEntries(new FormData(form).entries());
             const selectedService = serviceSelect.selectedOptions[0];
             values.quantity = Number(values.quantity);
+            values.customer_whatsapp_opt_in = form.elements.customer_whatsapp_opt_in.checked;
+            if (!values.customer_phone) {
+                delete values.customer_phone;
+            }
 
             if (serviceSelect.value === 'legacy') {
                 delete values.service_id;
@@ -944,6 +1019,9 @@ if (cashierDashboard instanceof HTMLElement) {
         cashierDashboard.querySelector('[data-cashier-picked]').textContent = String(
             orders.filter((order) => order.status === 'diambil').length,
         );
+        cashierDashboard.querySelector('[data-cashier-late]').textContent = String(
+            orders.filter((order) => order.is_late && ['menunggu', 'diproses'].includes(order.status)).length,
+        );
     };
 
     const renderOrders = (orders) => {
@@ -968,6 +1046,7 @@ if (cashierDashboard instanceof HTMLElement) {
             const statusBadge = row.querySelector('[data-order-status]');
             statusBadge.className = `cashier-status cashier-status-${order.status}`;
             statusBadge.textContent = statusLabels[order.status] ?? order.status;
+            renderOrderTimeliness(row.querySelector('[data-order-timeliness]'), order);
             const nextStatus = nextStatuses[order.status];
 
             if (nextStatus && canManageOrders) {
@@ -1151,9 +1230,11 @@ if (cashierDashboard instanceof HTMLElement) {
 
         const renderOrders = (orders) => {
             const activeOrders = orders.filter(isActiveOrder);
+            const lateOrders = activeOrders.filter((order) => order.is_late);
             const attentionOrders = activeOrders
                 .filter(isAttentionOrder)
-                .sort((left, right) => new Date(left.created_at) - new Date(right.created_at));
+                .sort((left, right) => Number(right.is_late) - Number(left.is_late)
+                    || new Date(left.created_at) - new Date(right.created_at));
             const lastSevenDays = new Date();
             lastSevenDays.setHours(0, 0, 0, 0);
             lastSevenDays.setDate(lastSevenDays.getDate() - 6);
@@ -1165,19 +1246,20 @@ if (cashierDashboard instanceof HTMLElement) {
             const activeValue = activeOrders.reduce((sum, order) => sum + Number(order.total), 0);
 
             ownerDashboard.querySelector('[data-owner-attention]').textContent = String(attentionOrders.length);
+            ownerDashboard.querySelector('[data-owner-late]').textContent = String(lateOrders.length);
             ownerDashboard.querySelector('[data-owner-active]').textContent = String(activeOrders.length);
             ownerDashboard.querySelector('[data-owner-week]').textContent = String(recentOrders.length);
             ownerDashboard.querySelector('[data-owner-value]').textContent = formatCurrency(activeValue);
 
             const alert = ownerDashboard.querySelector('[data-owner-alert]');
-            alert.hidden = attentionOrders.length === 0;
+            alert.hidden = attentionOrders.length === 0 && lateOrders.length === 0;
             ownerDashboard.querySelector('[data-owner-alert-text]').textContent = attentionOrders.length > 0
-                ? `${attentionOrders.length} pesanan masih menunggu atau diproses. Prioritaskan pesanan yang masuk paling lama.`
+                ? `${lateOrders.length > 0 ? `${lateOrders.length} pesanan terlambat. ` : ''}${attentionOrders.length} pesanan masih menunggu atau diproses.`
                 : '';
 
             ordersTable.replaceChildren();
             ownerDashboard.querySelector('[data-owner-orders-count]').textContent =
-                `${attentionOrders.length} pesanan menunggu atau diproses`;
+                `${attentionOrders.length} pesanan menunggu atau diproses · ${lateOrders.length} terlambat`;
 
             if (attentionOrders.length === 0) {
                 const row = cloneTemplate(ownerDashboard, '[data-owner-order-empty-template]');
@@ -1191,8 +1273,11 @@ if (cashierDashboard instanceof HTMLElement) {
                     const status = row.querySelector('[data-order-status]');
                     status.className = `owner-order-status owner-order-status-${order.status}`;
                     status.textContent = order.status === 'menunggu' ? 'Menunggu' : 'Diproses';
+                    renderOrderTimeliness(row.querySelector('[data-order-timeliness]'), order);
                     row.querySelector('[data-order-service-name]').textContent = order.service_type;
-                    row.querySelector('[data-order-created]').textContent = formatDate(order.created_at);
+                    row.querySelector('[data-order-estimate]').textContent = order.estimated_ready_at
+                        ? formatDateOnly(order.estimated_ready_at)
+                        : '—';
                     ordersTable.append(row);
                 });
             }

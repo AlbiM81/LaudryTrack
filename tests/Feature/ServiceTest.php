@@ -104,6 +104,7 @@ class ServiceTest extends TestCase
         $created = $this->actingAs($cashier, 'sanctum')
             ->postJson('/api/orders', [
                 'customer_name' => 'Dina',
+                'customer_phone' => '08123456789',
                 'service_id' => $service->id,
                 'quantity' => 2,
                 'unit_price' => 1,

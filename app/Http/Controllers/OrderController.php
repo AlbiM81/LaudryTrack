@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\OrderNotification;
 use App\Models\Service;
+use App\Services\OrderNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -15,7 +17,7 @@ class OrderController extends Controller
     {
         $order = Order::query()->where('order_code', $orderCode)->first();
 
-        if (!$order) {
+        if (! $order) {
             return response()->json([
                 'message' => 'Pesanan dengan kode tersebut tidak ditemukan.',
             ], 404);
@@ -26,6 +28,8 @@ class OrderController extends Controller
                 'order_code' => $order->order_code,
                 'service_type' => $order->service_type,
                 'status' => $order->status,
+                'estimated_ready_at' => $order->estimated_ready_at?->toDateString(),
+                'is_late' => $order->is_late,
             ],
         ]);
     }
@@ -35,36 +39,54 @@ class OrderController extends Controller
         $ownerId = $this->currentLaundryOwnerId($request);
 
         return response()->json([
-            'data' => Order::where('owner_id', $ownerId)->orderByDesc('created_at')->get(),
+            'data' => Order::where('owner_id', $ownerId)
+                ->with('notifications')
+                ->orderByDesc('created_at')
+                ->get(),
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, OrderNotificationService $notifications): JsonResponse
     {
         $ownerId = $this->currentLaundryOwnerId($request);
         $usesServiceCatalog = $request->has('service_id');
+        $contactRules = [
+            'customer_phone' => ['required', 'string', 'max:20', 'regex:/^\+?[0-9]{8,15}$/'],
+            'customer_whatsapp_opt_in' => ['sometimes', 'boolean'],
+        ];
+        $contactMessages = [
+            'customer_phone.required' => 'Nomor WhatsApp pelanggan wajib diisi.',
+            'customer_phone.regex' => 'Nomor WhatsApp harus berisi 8 sampai 15 digit, contoh 081234567890.',
+        ];
         $validated = $request->validate($usesServiceCatalog ? [
             'customer_name' => ['required', 'string', 'max:255'],
             'service_id' => ['required', 'integer', Rule::exists('services', 'id')->where('owner_id', $ownerId)],
             'quantity' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
             'status' => ['sometimes', 'required', Rule::in(['menunggu', 'diproses', 'selesai', 'diambil'])],
+            ...$contactRules,
         ] : [
             'customer_name' => ['required', 'string', 'max:255'],
             'service_type' => ['required', 'string', 'max:100'],
             'weight_kg' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
             'price_per_kg' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
             'status' => ['sometimes', 'required', Rule::in(['menunggu', 'diproses', 'selesai', 'diambil'])],
-        ]);
+            'estimated_days' => ['sometimes', 'required', 'integer', 'min:1', 'max:365'],
+            ...$contactRules,
+        ], $contactMessages);
 
         $service = $usesServiceCatalog
             ? Service::where('owner_id', $ownerId)->findOrFail($validated['service_id'])
             : null;
         $quantity = $service ? $validated['quantity'] : $validated['weight_kg'];
         $unitPrice = $service ? $service->price : $validated['price_per_kg'];
+        $estimatedDays = $service?->estimated_days ?? ($validated['estimated_days'] ?? null);
+        $status = $validated['status'] ?? 'menunggu';
 
         $order = Order::create([
             'owner_id' => $ownerId,
             'customer_name' => $validated['customer_name'],
+            'customer_phone' => $this->normalizePhone($validated['customer_phone']),
+            'customer_whatsapp_opt_in' => (bool) ($validated['customer_whatsapp_opt_in'] ?? false),
             'service_id' => $service?->id,
             'service_type' => $service?->name ?? $validated['service_type'],
             'weight_kg' => $quantity,
@@ -72,15 +94,26 @@ class OrderController extends Controller
             'unit' => $service?->unit ?? 'kg',
             'price_per_kg' => $unitPrice,
             'unit_price' => $unitPrice,
-            'estimated_days' => $service?->estimated_days,
+            'estimated_days' => $estimatedDays,
+            'estimated_ready_at' => $estimatedDays
+                ? today('Asia/Jakarta')->addDays($estimatedDays)->toDateString()
+                : null,
             'order_code' => 'ORD-'.Str::ulid(),
             'total' => $this->calculateTotal($quantity, $unitPrice),
-            'status' => $validated['status'] ?? 'menunggu',
+            'status' => $status,
+            'completed_at' => in_array($status, ['selesai', 'diambil'], true) ? now() : null,
         ]);
 
+        $isCompleted = $status === 'selesai';
+        $notification = $isCompleted
+            ? $notifications->queue($order, 'completed')
+            : null;
+
         return response()->json([
-            'message' => 'Pesanan berhasil dibuat.',
-            'data' => $order,
+            'message' => $isCompleted
+                ? $this->notificationMessage('Pesanan berhasil dibuat.', $order, $notification)
+                : 'Pesanan berhasil dibuat.',
+            'data' => $order->load('notifications'),
         ], 201);
     }
 
@@ -88,26 +121,39 @@ class OrderController extends Controller
     {
         $this->ensureOwnedBy($order, $this->currentLaundryOwnerId($request));
 
-        return response()->json(['data' => $order]);
+        return response()->json(['data' => $order->load('notifications')]);
     }
 
-    public function update(Request $request, Order $order): JsonResponse
-    {
+    public function update(
+        Request $request,
+        Order $order,
+        OrderNotificationService $notifications,
+    ): JsonResponse {
         $ownerId = $this->currentLaundryOwnerId($request);
         $this->ensureOwnedBy($order, $ownerId);
         abort_if($order->status === 'dibatalkan', 422, 'Pesanan yang dibatalkan tidak dapat diubah.');
 
+        $previousStatus = $order->status;
+        $previousPhone = $order->customer_phone;
+        $previousOptIn = $order->customer_whatsapp_opt_in;
+
         if ($request->has('service_id')) {
             $validated = $request->validate([
+                'customer_name' => ['sometimes', 'required', 'string', 'max:255'],
+                'customer_phone' => ['sometimes', 'required', 'string', 'max:20', 'regex:/^\+?[0-9]{8,15}$/'],
+                'customer_whatsapp_opt_in' => ['sometimes', 'boolean'],
                 'service_id' => ['required', 'integer', Rule::exists('services', 'id')->where('owner_id', $ownerId)],
                 'quantity' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
                 'status' => ['sometimes', 'required', Rule::in(['menunggu', 'diproses', 'selesai', 'diambil'])],
+            ], [
+                'customer_phone.required' => 'Nomor WhatsApp pelanggan wajib diisi.',
+                'customer_phone.regex' => 'Nomor WhatsApp harus berisi 8 sampai 15 digit, contoh 081234567890.',
             ]);
             $service = Service::where('owner_id', $ownerId)->findOrFail($validated['service_id']);
             $quantity = $validated['quantity'];
             $unitPrice = $service->price;
-
-            $order->update([
+            $attributes = [
+                ...$validated,
                 'service_id' => $service->id,
                 'service_type' => $service->name,
                 'weight_kg' => $quantity,
@@ -116,36 +162,67 @@ class OrderController extends Controller
                 'price_per_kg' => $unitPrice,
                 'unit_price' => $unitPrice,
                 'estimated_days' => $service->estimated_days,
+                'estimated_ready_at' => today('Asia/Jakarta')->addDays($service->estimated_days)->toDateString(),
                 'total' => $this->calculateTotal($quantity, $unitPrice),
-                ...array_intersect_key($validated, ['status' => true]),
+            ];
+        } else {
+            $validated = $request->validate([
+                'customer_name' => ['sometimes', 'required', 'string', 'max:255'],
+                'customer_phone' => ['sometimes', 'required', 'string', 'max:20', 'regex:/^\+?[0-9]{8,15}$/'],
+                'customer_whatsapp_opt_in' => ['sometimes', 'boolean'],
+                'service_type' => ['sometimes', 'required', 'string', 'max:100'],
+                'weight_kg' => ['sometimes', 'required', 'numeric', 'min:0.01', 'decimal:0,2'],
+                'price_per_kg' => ['sometimes', 'required', 'numeric', 'min:0', 'decimal:0,2'],
+                'status' => ['sometimes', 'required', Rule::in(['menunggu', 'diproses', 'selesai', 'diambil'])],
+            ], [
+                'customer_phone.required' => 'Nomor WhatsApp pelanggan wajib diisi.',
+                'customer_phone.regex' => 'Nomor WhatsApp harus berisi 8 sampai 15 digit, contoh 081234567890.',
             ]);
 
-            return response()->json([
-                'message' => 'Pesanan berhasil diperbarui.',
-                'data' => $order->refresh(),
-            ]);
+            $weight = $validated['weight_kg'] ?? $order->weight_kg;
+            $price = $validated['price_per_kg'] ?? $order->price_per_kg;
+            $attributes = [
+                ...$validated,
+                'quantity' => $weight,
+                'unit_price' => $price,
+                'total' => $this->calculateTotal($weight, $price),
+            ];
         }
 
-        $validated = $request->validate([
-            'customer_name' => ['sometimes', 'required', 'string', 'max:255'],
-            'service_type' => ['sometimes', 'required', 'string', 'max:100'],
-            'weight_kg' => ['sometimes', 'required', 'numeric', 'min:0.01', 'decimal:0,2'],
-            'price_per_kg' => ['sometimes', 'required', 'numeric', 'min:0', 'decimal:0,2'],
-            'status' => ['sometimes', 'required', Rule::in(['menunggu', 'diproses', 'selesai', 'diambil'])],
-        ]);
+        if (array_key_exists('customer_phone', $attributes)) {
+            $attributes['customer_phone'] = $this->normalizePhone($attributes['customer_phone']);
+        }
+        if (array_key_exists('customer_whatsapp_opt_in', $attributes)) {
+            $attributes['customer_whatsapp_opt_in'] = (bool) $attributes['customer_whatsapp_opt_in'];
+        }
 
-        $weight = $validated['weight_kg'] ?? $order->weight_kg;
-        $price = $validated['price_per_kg'] ?? $order->price_per_kg;
-        $order->update([
-            ...$validated,
-            'quantity' => $weight,
-            'unit_price' => $price,
-            'total' => $this->calculateTotal($weight, $price),
-        ]);
+        $nextStatus = $attributes['status'] ?? $previousStatus;
+        if (in_array($nextStatus, ['selesai', 'diambil'], true)) {
+            if (! in_array($previousStatus, ['selesai', 'diambil'], true)) {
+                $attributes['completed_at'] = now();
+            }
+        } elseif (in_array($nextStatus, ['menunggu', 'diproses'], true)) {
+            $attributes['completed_at'] = null;
+        }
+
+        $order->update($attributes);
+        $contactChanged = $order->customer_phone !== $previousPhone
+            || $order->customer_whatsapp_opt_in !== $previousOptIn;
+        $notification = null;
+
+        $enteredReadyStatus = $order->status === 'selesai'
+            && in_array($previousStatus, ['menunggu', 'diproses'], true);
+        $shouldNotifyCompleted = $enteredReadyStatus
+            || ($order->status === 'selesai' && $previousStatus === 'selesai' && $contactChanged);
+        if ($shouldNotifyCompleted) {
+            $notification = $notifications->queue($order, 'completed');
+        }
 
         return response()->json([
-            'message' => 'Pesanan berhasil diperbarui.',
-            'data' => $order->refresh(),
+            'message' => $shouldNotifyCompleted
+                ? $this->notificationMessage('Pesanan berhasil diperbarui.', $order, $notification)
+                : 'Pesanan berhasil diperbarui.',
+            'data' => $order->refresh()->load('notifications'),
         ]);
     }
 
@@ -163,5 +240,37 @@ class OrderController extends Controller
     private function calculateTotal(string|int|float $weight, string|int|float $price): string
     {
         return number_format(round((float) $weight * (float) $price, 2), 2, '.', '');
+    }
+
+    private function normalizePhone(string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', $phone);
+
+        if (str_starts_with($digits, '0')) {
+            return '62'.substr($digits, 1);
+        }
+
+        if (str_starts_with($digits, '8')) {
+            return '62'.$digits;
+        }
+
+        return $digits;
+    }
+
+    private function notificationMessage(string $message, Order $order, ?OrderNotification $notification): string
+    {
+        if (! $order->customer_phone || ! $order->customer_whatsapp_opt_in) {
+            return $message.' Notifikasi WhatsApp tidak dikirim karena nomor atau persetujuan pelanggan belum tersedia.';
+        }
+
+        if (! $notification) {
+            return $message;
+        }
+
+        return match ($notification->status) {
+            'sent' => $message.' Notifikasi WhatsApp berhasil dikirim.',
+            'queued' => $message.' Notifikasi WhatsApp masuk antrean.',
+            default => $message.' Notifikasi WhatsApp menunggu konfigurasi atau worker antrean.',
+        };
     }
 }
