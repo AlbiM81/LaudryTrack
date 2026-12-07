@@ -8,21 +8,24 @@ use Illuminate\Http\Request;
 
 class CustomerController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
+        $ownerId = $this->currentLaundryOwnerId($request);
+
         return response()->json([
-            'data' => Customer::query()->orderBy('name')->get(),
+            'data' => Customer::query()->where('owner_id', $ownerId)->orderBy('name')->get(),
         ]);
     }
 
     public function store(Request $request): JsonResponse
     {
+        $ownerId = $this->currentLaundryOwnerId($request);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'phone_number' => ['required', 'string', 'max:30'],
         ]);
 
-        $customer = Customer::create($validated);
+        $customer = Customer::create([...$validated, 'owner_id' => $ownerId]);
 
         return response()->json([
             'message' => 'Pelanggan berhasil ditambahkan.',
@@ -30,13 +33,16 @@ class CustomerController extends Controller
         ], 201);
     }
 
-    public function show(Customer $customer): JsonResponse
+    public function show(Request $request, Customer $customer): JsonResponse
     {
+        $this->ensureOwnedBy($customer, $this->currentLaundryOwnerId($request));
+
         return response()->json(['data' => $customer]);
     }
 
     public function update(Request $request, Customer $customer): JsonResponse
     {
+        $this->ensureOwnedBy($customer, $this->currentLaundryOwnerId($request));
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'phone_number' => ['sometimes', 'required', 'string', 'max:30'],
@@ -50,8 +56,9 @@ class CustomerController extends Controller
         ]);
     }
 
-    public function destroy(Customer $customer): JsonResponse
+    public function destroy(Request $request, Customer $customer): JsonResponse
     {
+        $this->ensureOwnedBy($customer, $this->currentLaundryOwnerId($request));
         $customer->delete();
 
         return response()->json([

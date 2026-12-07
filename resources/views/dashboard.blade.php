@@ -101,6 +101,8 @@
 
             @include('orders._panel', ['embedded' => true])
         </main>
+
+        @include('cashier._templates')
     </div>
 </body>
 </html>

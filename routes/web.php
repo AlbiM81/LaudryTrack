@@ -7,6 +7,7 @@ Route::view('/', 'welcome')->name('home');
 Route::view('/login', 'auth.login')->name('login');
 Route::view('/dashboard', 'dashboard')->name('dashboard');
 Route::view('/owner-dashboard', 'owner-dashboard')->name('owner.dashboard');
+Route::view('/owner-users', 'owner-dashboard.users')->name('owner.users');
 Route::view('/orders', 'orders.index')->name('orders.page');
 
 Route::get('/register', [OwnerAccountController::class, 'create'])->name('register');

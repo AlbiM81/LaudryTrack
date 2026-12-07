@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Order;
+use App\Models\Service;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -17,6 +18,9 @@ class OrderTest extends TestCase
             ->assertOk()
             ->assertSee('Pantau cucian Anda tanpa perlu bertanya.')
             ->assertSee('data-public-tracking-form', false)
+            ->assertSee('data-tracking-preview-code', false)
+            ->assertSee('data-tracking-preview-status', false)
+            ->assertDontSee('data-tracking-result', false)
             ->assertSee(route('login'));
     }
 
@@ -78,8 +82,10 @@ class OrderTest extends TestCase
             ->assertOk()
             ->assertSee('data-owner-dashboard', false)
             ->assertSee('Dashboard Pemilik')
+            ->assertSee('data-owner-laundry-name', false)
             ->assertSee('Pesanan perlu perhatian')
-            ->assertSee('Akun kasir')
+            ->assertSee(route('owner.users'), false)
+            ->assertDontSee('data-owner-users', false)
             ->assertSee('data-orders-app', false)
             ->assertSee('data-orders-list', false)
             ->assertSee('data-service-manager', false)
@@ -92,9 +98,25 @@ class OrderTest extends TestCase
             ->assertSee('data-dashboard-content', false);
     }
 
+    public function test_owner_users_page_renders(): void
+    {
+        $this->get('/owner-users')
+            ->assertOk()
+            ->assertSee('data-owner-users-page', false)
+            ->assertSee('Daftar akun kasir')
+            ->assertSee('data-owner-laundry-name', false)
+            ->assertSee('data-owner-user-form', false)
+            ->assertSee('data-owner-user-new', false)
+            ->assertSee('data-owner-users', false)
+            ->assertSee('data-owner-user-row-template', false)
+            ->assertSee('Email');
+    }
+
     public function test_cashier_can_create_read_update_and_cancel_orders(): void
     {
-        $cashier = User::factory()->create();
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
 
         $created = $this->actingAs($cashier, 'sanctum')
             ->postJson('/api/orders', [
@@ -147,7 +169,9 @@ class OrderTest extends TestCase
 
     public function test_order_codes_are_unique_and_total_is_calculated_by_the_server(): void
     {
-        $cashier = User::factory()->create();
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
         $payload = [
             'customer_name' => 'Siti',
             'service_type' => 'Cuci Setrika',
@@ -179,7 +203,9 @@ class OrderTest extends TestCase
             ->getJson('/api/orders')
             ->assertForbidden();
 
-        $cashier = User::factory()->create();
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
         $this->actingAs($cashier, 'sanctum')
             ->postJson('/api/orders', [
                 'customer_name' => 'Budi',
@@ -193,7 +219,9 @@ class OrderTest extends TestCase
 
     public function test_owner_can_read_orders_but_cannot_create_update_or_cancel_them(): void
     {
-        $cashier = User::factory()->create();
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
         $created = $this->actingAs($cashier, 'sanctum')
             ->postJson('/api/orders', [
                 'customer_name' => 'Dina',
@@ -203,9 +231,6 @@ class OrderTest extends TestCase
             ])
             ->assertCreated();
         $orderId = $created->json('data.id');
-
-        $owner = User::factory()->create();
-        $owner->syncRoles(['PEMILIK']);
 
         $this->actingAs($owner, 'sanctum')
             ->getJson('/api/orders')
@@ -225,5 +250,63 @@ class OrderTest extends TestCase
             'id' => $orderId,
             'status' => 'menunggu',
         ]);
+    }
+
+    public function test_orders_are_isolated_between_owners_and_keep_public_tracking(): void
+    {
+        $firstOwner = User::factory()->create();
+        $firstOwner->syncRoles(['PEMILIK']);
+        $secondOwner = User::factory()->create();
+        $secondOwner->syncRoles(['PEMILIK']);
+        $firstCashier = User::factory()->create(['owner_id' => $firstOwner->id]);
+        $secondCashier = User::factory()->create(['owner_id' => $secondOwner->id]);
+
+        $order = $this->actingAs($firstCashier, 'sanctum')
+            ->postJson('/api/orders', [
+                'customer_name' => 'Pelanggan Pertama',
+                'service_type' => 'Cuci Kering',
+                'weight_kg' => 2,
+                'price_per_kg' => 8000,
+            ])
+            ->assertCreated()
+            ->json('data');
+
+        $this->actingAs($secondCashier, 'sanctum')
+            ->getJson('/api/orders')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->getJson('/api/orders/'.$order['id'])->assertNotFound();
+        $this->patchJson('/api/orders/'.$order['id'], ['status' => 'selesai'])->assertNotFound();
+        $this->deleteJson('/api/orders/'.$order['id'])->assertNotFound();
+
+        $this->getJson('/api/public/orders/'.$order['order_code'])
+            ->assertOk()
+            ->assertJsonPath('data.order_code', $order['order_code']);
+    }
+
+    public function test_orders_cannot_use_another_owners_service(): void
+    {
+        $firstOwner = User::factory()->create();
+        $firstOwner->syncRoles(['PEMILIK']);
+        $secondOwner = User::factory()->create();
+        $secondOwner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $firstOwner->id]);
+        $otherService = Service::create([
+            'owner_id' => $secondOwner->id,
+            'name' => 'Layanan Tetangga',
+            'price' => 12000,
+            'unit' => 'kg',
+            'estimated_days' => 2,
+        ]);
+
+        $this->actingAs($cashier, 'sanctum')
+            ->postJson('/api/orders', [
+                'customer_name' => 'Budi',
+                'service_id' => $otherService->id,
+                'quantity' => 1,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('service_id');
     }
 }

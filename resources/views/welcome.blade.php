@@ -57,46 +57,26 @@
                 </form>
 
                 <p class="landing-track-feedback" data-tracking-feedback role="alert" hidden></p>
-
-                <article class="landing-track-result" data-tracking-result aria-live="polite" hidden>
-                    <div class="landing-track-result-heading">
-                        <div>
-                            <span>KODE ORDER</span>
-                            <strong data-tracking-code></strong>
-                        </div>
-                        <span class="landing-status" data-tracking-status></span>
-                    </div>
-                    <ol class="landing-preview-progress" data-tracking-progress aria-label="Progres pesanan">
-                        <li data-tracking-step="menunggu">Diterima</li>
-                        <li data-tracking-step="diproses">Sedang diproses</li>
-                        <li data-tracking-step="selesai">Siap diambil</li>
-                        <li data-tracking-step="diambil">Sudah diambil</li>
-                    </ol>
-                    <p class="landing-cancelled-note" data-tracking-cancelled hidden>Pesanan dibatalkan.</p>
-                    <div class="landing-track-service">
-                        <span>Layanan</span>
-                        <strong data-tracking-service></strong>
-                    </div>
-                </article>
             </div>
 
-            <aside class="landing-preview" aria-label="Contoh status pesanan">
+            <aside class="landing-preview" data-tracking-preview aria-label="Contoh status pesanan">
                 <div class="landing-preview-card">
                     <div class="landing-preview-heading">
                         <div>
-                            <span class="landing-preview-label">CONTOH KODE ORDER</span>
-                            <strong>ORD-••••••</strong>
+                            <span class="landing-preview-label" data-tracking-preview-label>CONTOH KODE ORDER</span>
+                            <strong data-tracking-preview-code>ORD-••••••</strong>
                         </div>
-                        <span class="landing-status landing-status-processing">Diproses</span>
+                        <span class="landing-status landing-preview-status" data-tracking-preview-status data-status="diproses">Diproses</span>
                     </div>
                     <div class="landing-preview-divider"></div>
-                    <ol class="landing-preview-progress" aria-label="Contoh progres pesanan">
-                        <li class="is-done">Pesanan diterima</li>
-                        <li class="is-current">Sedang diproses</li>
-                        <li>Siap diambil</li>
-                        <li>Sudah diambil</li>
+                    <ol class="landing-preview-progress" data-tracking-preview-progress aria-label="Contoh progres pesanan">
+                        <li class="is-done" data-tracking-preview-step="menunggu">Pesanan diterima</li>
+                        <li class="is-current" data-tracking-preview-step="diproses">Sedang diproses</li>
+                        <li data-tracking-preview-step="selesai">Siap diambil</li>
+                        <li data-tracking-preview-step="diambil">Sudah diambil</li>
                     </ol>
-                    <p class="landing-preview-note">Contoh tampilan pelacakan pesanan</p>
+                    <p class="landing-cancelled-note" data-tracking-preview-cancelled hidden>Pesanan dibatalkan.</p>
+                    <p class="landing-preview-note" data-tracking-preview-note>Contoh tampilan pelacakan pesanan</p>
                 </div>
                 <span class="landing-preview-decoration" aria-hidden="true"></span>
             </aside>

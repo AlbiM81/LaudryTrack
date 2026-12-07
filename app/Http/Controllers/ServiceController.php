@@ -9,23 +9,26 @@ use Illuminate\Validation\Rule;
 
 class ServiceController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
+        $ownerId = $this->currentLaundryOwnerId($request);
+
         return response()->json([
-            'data' => Service::query()->orderBy('name')->get(),
+            'data' => Service::query()->where('owner_id', $ownerId)->orderBy('name')->get(),
         ]);
     }
 
     public function store(Request $request): JsonResponse
     {
+        $ownerId = $this->currentLaundryOwnerId($request);
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:100', 'unique:services,name'],
+            'name' => ['required', 'string', 'max:100', Rule::unique('services', 'name')->where('owner_id', $ownerId)],
             'price' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
             'unit' => ['required', 'string', 'max:30'],
             'estimated_days' => ['required', 'integer', 'min:1', 'max:365'],
         ]);
 
-        $service = Service::create($validated);
+        $service = Service::create([...$validated, 'owner_id' => $ownerId]);
 
         return response()->json([
             'message' => 'Layanan berhasil ditambahkan.',
@@ -35,8 +38,16 @@ class ServiceController extends Controller
 
     public function update(Request $request, Service $service): JsonResponse
     {
+        $ownerId = $this->currentLaundryOwnerId($request);
+        $this->ensureOwnedBy($service, $ownerId);
         $validated = $request->validate([
-            'name' => ['sometimes', 'required', 'string', 'max:100', Rule::unique('services', 'name')->ignore($service->id)],
+            'name' => [
+                'sometimes',
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('services', 'name')->where('owner_id', $ownerId)->ignore($service->id),
+            ],
             'price' => ['sometimes', 'required', 'numeric', 'min:0', 'decimal:0,2'],
             'unit' => ['sometimes', 'required', 'string', 'max:30'],
             'estimated_days' => ['sometimes', 'required', 'integer', 'min:1', 'max:365'],
@@ -50,8 +61,9 @@ class ServiceController extends Controller
         ]);
     }
 
-    public function destroy(Service $service): JsonResponse
+    public function destroy(Request $request, Service $service): JsonResponse
     {
+        $this->ensureOwnedBy($service, $this->currentLaundryOwnerId($request));
         $service->delete();
 
         return response()->json([

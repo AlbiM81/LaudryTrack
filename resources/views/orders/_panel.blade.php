@@ -22,6 +22,8 @@
                     <a class="orders-back-link" href="{{ route('dashboard') }}" data-orders-dashboard-link>Dashboard Kasir</a>
                 @endunless
             </div>
+
+            @include('orders._templates')
         </div>
 
         @unless ($embedded)

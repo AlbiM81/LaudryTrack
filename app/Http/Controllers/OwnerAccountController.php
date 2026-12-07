@@ -23,6 +23,8 @@ class OwnerAccountController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'laundry_name' => ['required', 'string', 'max:255'],
+            'phone_number' => ['required', 'string', 'max:30'],
             'username' => ['required', 'string', 'alpha_dash', 'max:100', 'unique:users,username'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', PasswordRule::min(8), 'confirmed'],
@@ -30,6 +32,8 @@ class OwnerAccountController extends Controller
 
         $user = User::create([
             'name' => $validated['name'],
+            'laundry_name' => $validated['laundry_name'],
+            'phone_number' => $validated['phone_number'],
             'username' => $validated['username'],
             'email' => $validated['email'],
             'password' => $validated['password'],

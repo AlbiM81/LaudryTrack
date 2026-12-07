@@ -2,13 +2,29 @@ import './bootstrap';
 
 const tokenKey = 'laundrytrack.auth.token';
 
+const cloneTemplate = (container, selector) => {
+    const template = container.querySelector(selector);
+
+    if (!(template instanceof HTMLTemplateElement) || !template.content.firstElementChild) {
+        throw new Error(`Template Blade tidak ditemukan: ${selector}`);
+    }
+
+    return template.content.firstElementChild.cloneNode(true);
+};
+
 const publicTrackingForm = document.querySelector('[data-public-tracking-form]');
 
 if (publicTrackingForm instanceof HTMLFormElement) {
     const trackingCode = publicTrackingForm.querySelector('#tracking-code');
     const submitButton = publicTrackingForm.querySelector('[data-tracking-submit]');
     const feedback = document.querySelector('[data-tracking-feedback]');
-    const result = document.querySelector('[data-tracking-result]');
+    const preview = document.querySelector('[data-tracking-preview]');
+    const previewLabel = preview.querySelector('[data-tracking-preview-label]');
+    const previewCode = preview.querySelector('[data-tracking-preview-code]');
+    const previewStatus = preview.querySelector('[data-tracking-preview-status]');
+    const previewProgress = preview.querySelector('[data-tracking-preview-progress]');
+    const previewCancelled = preview.querySelector('[data-tracking-preview-cancelled]');
+    const previewNote = preview.querySelector('[data-tracking-preview-note]');
     const statusLabels = {
         menunggu: 'Menunggu',
         diproses: 'Diproses',
@@ -18,10 +34,43 @@ if (publicTrackingForm instanceof HTMLFormElement) {
     };
     const progressStatuses = ['menunggu', 'diproses', 'selesai', 'diambil'];
 
+    const resetPreview = () => {
+        preview.setAttribute('aria-label', 'Contoh status pesanan');
+        previewLabel.textContent = 'CONTOH KODE ORDER';
+        previewCode.textContent = 'ORD-••••••';
+        previewStatus.textContent = 'Diproses';
+        previewStatus.dataset.status = 'diproses';
+        previewProgress.hidden = false;
+        previewCancelled.hidden = true;
+        previewNote.textContent = 'Contoh tampilan pelacakan pesanan';
+        previewProgress.querySelectorAll('[data-tracking-preview-step]').forEach((step) => {
+            const stepIndex = progressStatuses.indexOf(step.dataset.trackingPreviewStep);
+            step.classList.toggle('is-done', stepIndex < 1);
+            step.classList.toggle('is-current', stepIndex === 1);
+        });
+    };
+
+    const updatePreview = (order, currentStatus) => {
+        const currentIndex = progressStatuses.indexOf(order.status);
+        preview.setAttribute('aria-label', 'Status pesanan yang dilacak');
+        previewLabel.textContent = 'KODE ORDER ANDA';
+        previewCode.textContent = order.order_code;
+        previewStatus.textContent = currentStatus;
+        previewStatus.dataset.status = order.status;
+        previewProgress.hidden = order.status === 'dibatalkan';
+        previewCancelled.hidden = order.status !== 'dibatalkan';
+        previewNote.textContent = 'Status terbaru pesanan Anda';
+        previewProgress.querySelectorAll('[data-tracking-preview-step]').forEach((step) => {
+            const stepIndex = progressStatuses.indexOf(step.dataset.trackingPreviewStep);
+            step.classList.toggle('is-done', currentIndex >= 0 && stepIndex < currentIndex);
+            step.classList.toggle('is-current', stepIndex === currentIndex);
+        });
+    };
+
     publicTrackingForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         feedback.hidden = true;
-        result.hidden = true;
+        resetPreview();
         submitButton.disabled = true;
 
         try {
@@ -46,24 +95,7 @@ if (publicTrackingForm instanceof HTMLFormElement) {
                 throw new Error('Status pesanan tidak dikenali.');
             }
 
-            result.querySelector('[data-tracking-code]').textContent = order.order_code;
-            result.querySelector('[data-tracking-status]').textContent = currentStatus;
-            result.querySelector('[data-tracking-status]').dataset.status = order.status;
-            result.querySelector('[data-tracking-service]').textContent = order.service_type;
-            result.dataset.status = order.status;
-
-            const progress = result.querySelector('[data-tracking-progress]');
-            const cancelledNote = result.querySelector('[data-tracking-cancelled]');
-            const currentIndex = progressStatuses.indexOf(order.status);
-            progress.hidden = order.status === 'dibatalkan';
-            cancelledNote.hidden = order.status !== 'dibatalkan';
-            progress.querySelectorAll('[data-tracking-step]').forEach((step) => {
-                const stepIndex = progressStatuses.indexOf(step.dataset.trackingStep);
-                step.classList.toggle('is-done', currentIndex >= 0 && stepIndex < currentIndex);
-                step.classList.toggle('is-current', stepIndex === currentIndex);
-            });
-
-            result.hidden = false;
+            updatePreview(order, currentStatus);
         } catch (error) {
             feedback.textContent = error instanceof Error ? error.message : 'Pesanan gagal dilacak.';
             feedback.hidden = false;
@@ -362,23 +394,6 @@ if (ordersApp instanceof HTMLElement) {
         maximumFractionDigits: 2,
     }).format(Number(amount));
 
-    const createActionButton = (label, className, action) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = `button button-secondary ${className}`;
-        button.textContent = label;
-        button.addEventListener('click', action);
-        return button;
-    };
-
-    const addCell = (row, value, label) => {
-        const cell = document.createElement('td');
-        cell.textContent = value;
-        cell.dataset.label = label;
-        row.append(cell);
-        return cell;
-    };
-
     if (servicesPage) {
         const servicesTable = servicesPage.querySelector('[data-services-list]');
         const servicesCount = servicesPage.querySelector('[data-services-count]');
@@ -409,30 +424,20 @@ if (ordersApp instanceof HTMLElement) {
             servicesTable.replaceChildren();
 
             if (services.length === 0) {
-                const row = document.createElement('tr');
-                const cell = document.createElement('td');
-                cell.className = 'owner-empty';
-                cell.colSpan = 5;
-                cell.textContent = 'Belum ada layanan. Tambahkan layanan pertama.';
-                row.append(cell);
+                const row = cloneTemplate(servicesPage, '[data-service-empty-template]');
+                row.querySelector('[data-empty-message]').textContent = 'Belum ada layanan. Tambahkan layanan pertama.';
                 servicesTable.append(row);
                 return;
             }
 
             services.forEach((service) => {
-                const row = document.createElement('tr');
-                addCell(row, service.name, 'Nama layanan');
-                addCell(row, formatCurrency(Number(service.price)), 'Harga');
-                addCell(row, service.unit, 'Satuan');
-                addCell(row, `${service.estimated_days} hari`, 'Estimasi');
+                const row = cloneTemplate(servicesPage, '[data-service-row-template]');
+                row.querySelector('[data-service-name]').textContent = service.name;
+                row.querySelector('[data-service-price]').textContent = formatCurrency(Number(service.price));
+                row.querySelector('[data-service-unit]').textContent = service.unit;
+                row.querySelector('[data-service-estimate]').textContent = `${service.estimated_days} hari`;
 
-                const actionsCell = addCell(row, '', 'Aksi');
-                const actions = document.createElement('div');
-                actions.className = 'service-actions';
-                const editButton = document.createElement('button');
-                editButton.className = 'owner-button';
-                editButton.type = 'button';
-                editButton.textContent = 'Ubah';
+                const editButton = row.querySelector('[data-service-edit]');
                 editButton.addEventListener('click', () => {
                     editingServiceId = service.id;
                     serviceForm.elements.name.value = service.name;
@@ -445,10 +450,7 @@ if (ordersApp instanceof HTMLElement) {
                     serviceForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 });
 
-                const deleteButton = document.createElement('button');
-                deleteButton.className = 'owner-button service-delete-button';
-                deleteButton.type = 'button';
-                deleteButton.textContent = 'Hapus';
+                const deleteButton = row.querySelector('[data-service-delete]');
                 deleteButton.addEventListener('click', async () => {
                     if (!window.confirm(`Hapus layanan ${service.name}?`)) {
                         return;
@@ -466,8 +468,6 @@ if (ordersApp instanceof HTMLElement) {
                     }
                 });
 
-                actions.append(editButton, deleteButton);
-                actionsCell.append(actions);
                 servicesTable.append(row);
             });
         };
@@ -550,13 +550,13 @@ if (ordersApp instanceof HTMLElement) {
             availableServices = services;
             serviceSelect.replaceChildren();
 
-            const placeholder = document.createElement('option');
+            const placeholder = cloneTemplate(ordersApp, '[data-order-service-option-template]');
             placeholder.value = '';
             placeholder.textContent = services.length > 0 ? 'Pilih layanan' : 'Belum ada layanan';
             serviceSelect.append(placeholder);
 
             services.forEach((service) => {
-                const option = document.createElement('option');
+                const option = cloneTemplate(ordersApp, '[data-order-service-option-template]');
                 option.value = String(service.id);
                 option.textContent = `${service.name} · ${formatCurrency(service.price)}/${service.unit}`;
                 option.dataset.name = service.name;
@@ -585,8 +585,7 @@ if (ordersApp instanceof HTMLElement) {
 
     const addLegacyServiceOption = (order) => {
         clearLegacyServiceOption();
-        const option = document.createElement('option');
-        option.value = 'legacy';
+        const option = cloneTemplate(ordersApp, '[data-order-legacy-service-option-template]');
         option.textContent = `Layanan tersimpan: ${order.service_type}`;
         option.dataset.name = order.service_type;
         option.dataset.price = String(order.unit_price ?? order.price_per_kg);
@@ -612,13 +611,9 @@ if (ordersApp instanceof HTMLElement) {
             detailContent.replaceChildren();
 
             fields.forEach(([label, value]) => {
-                const item = document.createElement('div');
-                const term = document.createElement('dt');
-                const description = document.createElement('dd');
-                item.className = 'order-detail-item';
-                term.textContent = label;
-                description.textContent = value;
-                item.append(term, description);
+                const item = cloneTemplate(ordersApp, '[data-order-detail-item-template]');
+                item.querySelector('[data-detail-label]').textContent = label;
+                item.querySelector('[data-detail-value]').textContent = value;
                 detailContent.append(item);
             });
 
@@ -678,45 +673,32 @@ if (ordersApp instanceof HTMLElement) {
         ordersCount.textContent = `${orders.length} ditampilkan dari ${allOrders.length} pesanan`;
 
         if (orders.length === 0) {
-            const row = document.createElement('tr');
-            const cell = document.createElement('td');
-            cell.className = 'orders-empty';
-            cell.colSpan = 7;
-            cell.textContent = allOrders.length === 0
+            const row = cloneTemplate(ordersApp, '[data-order-empty-template]');
+            row.querySelector('[data-empty-message]').textContent = allOrders.length === 0
                 ? 'Belum ada pesanan.'
                 : 'Tidak ada pesanan yang cocok dengan pencarian.';
-            row.append(cell);
             ordersList.append(row);
             return;
         }
 
         orders.forEach((order) => {
-            const row = document.createElement('tr');
-            addCell(row, order.order_code, 'Kode order');
-            addCell(row, order.customer_name, 'Pelanggan');
-            addCell(row, order.service_type, 'Layanan');
-            addCell(row, `${order.quantity ?? order.weight_kg} ${order.unit ?? 'kg'}`, 'Jumlah');
-            addCell(row, formatCurrency(order.total), 'Total');
+            const row = cloneTemplate(ordersApp, '[data-order-row-template]');
+            row.querySelector('[data-order-code]').textContent = order.order_code;
+            row.querySelector('[data-order-customer]').textContent = order.customer_name;
+            row.querySelector('[data-order-service-name]').textContent = order.service_type;
+            row.querySelector('[data-order-quantity]').textContent = `${order.quantity ?? order.weight_kg} ${order.unit ?? 'kg'}`;
+            row.querySelector('[data-order-total]').textContent = formatCurrency(order.total);
 
-            const statusCell = addCell(row, '', 'Status');
-            const statusBadge = document.createElement('span');
+            const statusBadge = row.querySelector('[data-order-status]');
             statusBadge.className = `order-status order-status-${order.status}`;
             statusBadge.textContent = order.status;
-            statusCell.append(statusBadge);
-
-            const actionsCell = document.createElement('td');
-            actionsCell.dataset.label = 'Aksi';
-            const actions = document.createElement('div');
-            actions.className = 'orders-actions';
-            actions.append(createActionButton('Detail', 'order-action-detail', () => showOrderDetail(order.id)));
-
-            if (canManageOrders && order.status !== 'dibatalkan') {
-                actions.append(createActionButton('Ubah', 'order-action-edit', () => editOrder(order.id)));
-                actions.append(createActionButton('Batalkan', 'order-action-cancel', () => cancelOrder(order)));
-            }
-
-            actionsCell.append(actions);
-            row.append(actionsCell);
+            row.querySelector('[data-order-action="detail"]').addEventListener('click', () => showOrderDetail(order.id));
+            const editButton = row.querySelector('[data-order-action="edit"]');
+            const cancelButton = row.querySelector('[data-order-action="cancel"]');
+            editButton.hidden = !canManageOrders || order.status === 'dibatalkan';
+            cancelButton.hidden = !canManageOrders || order.status === 'dibatalkan';
+            editButton.addEventListener('click', () => editOrder(order.id));
+            cancelButton.addEventListener('click', () => cancelOrder(order));
             ordersList.append(row);
         });
     };
@@ -949,14 +931,6 @@ if (cashierDashboard instanceof HTMLElement) {
         return payload;
     };
 
-    const addCell = (row, value, label) => {
-        const cell = document.createElement('td');
-        cell.textContent = value;
-        cell.dataset.label = label;
-        row.append(cell);
-        return cell;
-    };
-
     const updateStats = (orders) => {
         cashierDashboard.querySelector('[data-cashier-waiting]').textContent = String(
             orders.filter((order) => order.status === 'menunggu').length,
@@ -978,36 +952,27 @@ if (cashierDashboard instanceof HTMLElement) {
         countLabel.textContent = `${activeOrders.length} pesanan aktif`;
 
         if (activeOrders.length === 0) {
-            const row = document.createElement('tr');
-            const cell = document.createElement('td');
-            cell.className = 'cashier-empty';
-            cell.colSpan = 5;
-            cell.textContent = orders.length === 0 ? 'Belum ada pesanan.' : 'Tidak ada pesanan yang perlu diproses.';
-            row.append(cell);
+            const row = cloneTemplate(cashierDashboard, '[data-cashier-order-empty-template]');
+            row.querySelector('[data-empty-message]').textContent = orders.length === 0
+                ? 'Belum ada pesanan.'
+                : 'Tidak ada pesanan yang perlu diproses.';
             ordersList.append(row);
             return;
         }
 
         activeOrders.forEach((order) => {
-            const row = document.createElement('tr');
-            addCell(row, order.order_code, 'Kode');
-            addCell(row, order.customer_name, 'Pelanggan');
-            addCell(row, order.service_type, 'Layanan');
-
-            const statusCell = addCell(row, '', 'Status');
-            const statusBadge = document.createElement('span');
+            const row = cloneTemplate(cashierDashboard, '[data-cashier-order-row-template]');
+            row.querySelector('[data-order-code]').textContent = order.order_code;
+            row.querySelector('[data-order-customer]').textContent = order.customer_name;
+            row.querySelector('[data-order-service-name]').textContent = order.service_type;
+            const statusBadge = row.querySelector('[data-order-status]');
             statusBadge.className = `cashier-status cashier-status-${order.status}`;
             statusBadge.textContent = statusLabels[order.status] ?? order.status;
-            statusCell.append(statusBadge);
-
-            const actionsCell = document.createElement('td');
-            actionsCell.dataset.label = 'Aksi';
             const nextStatus = nextStatuses[order.status];
 
             if (nextStatus && canManageOrders) {
-                const button = document.createElement('button');
-                button.className = 'cashier-action';
-                button.type = 'button';
+                const button = row.querySelector('[data-order-advance]');
+                button.hidden = false;
                 button.textContent = nextStatus[1];
                 button.addEventListener('click', async () => {
                     button.disabled = true;
@@ -1020,15 +985,7 @@ if (cashierDashboard instanceof HTMLElement) {
                         button.disabled = false;
                     }
                 });
-                actionsCell.append(button);
             }
-
-            const ordersLink = document.createElement('a');
-            ordersLink.className = 'cashier-action';
-            ordersLink.href = '#orders';
-            ordersLink.textContent = 'Detail';
-            actionsCell.append(ordersLink);
-            row.append(actionsCell);
             ordersList.append(row);
         });
     };
@@ -1044,13 +1001,55 @@ if (cashierDashboard instanceof HTMLElement) {
         }
     }
 
+    if (!token) {
+        window.location.assign('/login');
+    } else {
+        request('/api/auth/me')
+            .then(({ user }) => {
+                const roles = user.roles ?? [];
+                canManageOrders = roles.includes('KASIR') && !roles.includes('PEMILIK');
+
+                if (!canManageOrders) {
+                    const destination = roles.includes('PEMILIK')
+                        ? '/owner-dashboard'
+                        : roles.includes('KASIR') ? '/dashboard' : '/login';
+                    window.location.replace(destination);
+                    return;
+                }
+
+                nameLabel.textContent = user.name;
+                cashierDashboard.querySelector('.cashier-profile span').textContent = 'Kasir';
+                loadOrders();
+            })
+            .catch((error) => {
+                showDashboardError(error instanceof Error ? error.message : 'Sesi tidak dapat diperiksa.');
+            });
+
+        cashierDashboard.querySelector('[data-cashier-refresh]').addEventListener('click', loadOrders);
+        cashierDashboard.querySelector('[data-cashier-logout]').addEventListener('click', async (event) => {
+            const button = event.currentTarget;
+            button.disabled = true;
+
+            try {
+                await request('/api/auth/logout', 'POST');
+            } catch (error) {
+                showDashboardError(error instanceof Error ? error.message : 'Logout gagal.');
+                button.disabled = false;
+                return;
+            }
+
+            sessionStorage.removeItem(tokenKey);
+            window.location.assign('/login');
+        });
+    }
+}
+
     const ownerDashboard = document.querySelector('[data-owner-dashboard]');
 
     if (ownerDashboard instanceof HTMLElement) {
         const token = sessionStorage.getItem(tokenKey);
         const feedback = ownerDashboard.querySelector('[data-owner-feedback]');
         const ordersTable = ownerDashboard.querySelector('[data-owner-orders]');
-        const usersTable = ownerDashboard.querySelector('[data-owner-users]');
         const chart = ownerDashboard.querySelector('[data-owner-chart]');
 
         const request = async (path, method = 'GET') => {
@@ -1081,14 +1080,6 @@ if (cashierDashboard instanceof HTMLElement) {
             }
 
             return payload;
-        };
-
-        const addCell = (row, value, label) => {
-            const cell = document.createElement('td');
-            cell.textContent = value;
-            cell.dataset.label = label;
-            row.append(cell);
-            return cell;
         };
 
         const showOwnerErrors = (messages) => {
@@ -1146,17 +1137,14 @@ if (cashierDashboard instanceof HTMLElement) {
             chart.replaceChildren();
 
             days.forEach((day) => {
-                const column = document.createElement('div');
-                const bar = document.createElement('span');
-                const label = document.createElement('span');
-                column.className = 'owner-chart-day';
+                const column = cloneTemplate(ownerDashboard, '[data-owner-chart-day-template]');
                 column.setAttribute('aria-label', `${day.key}: ${day.count} pesanan`);
+                const bar = column.querySelector('[data-chart-bar]');
                 bar.className = 'owner-chart-bar';
                 bar.style.height = `${Math.max(6, (day.count / maximum) * 100)}%`;
                 bar.title = `${day.count} pesanan`;
-                label.className = 'owner-chart-label';
+                const label = column.querySelector('[data-chart-label]');
                 label.textContent = day.label;
-                column.append(bar, label);
                 chart.append(column);
             });
         };
@@ -1192,27 +1180,19 @@ if (cashierDashboard instanceof HTMLElement) {
                 `${attentionOrders.length} pesanan menunggu atau diproses`;
 
             if (attentionOrders.length === 0) {
-                const row = document.createElement('tr');
-                const cell = document.createElement('td');
-                cell.className = 'owner-empty';
-                cell.colSpan = 5;
-                cell.textContent = 'Tidak ada pesanan yang perlu perhatian.';
-                row.append(cell);
+                const row = cloneTemplate(ownerDashboard, '[data-owner-order-empty-template]');
+                row.querySelector('[data-empty-message]').textContent = 'Tidak ada pesanan yang perlu perhatian.';
                 ordersTable.append(row);
             } else {
                 attentionOrders.slice(0, 8).forEach((order) => {
-                    const row = document.createElement('tr');
-                    addCell(row, order.order_code, 'Kode');
-                    addCell(row, order.customer_name, 'Pelanggan');
-
-                    const statusCell = addCell(row, '', 'Status');
-                    const status = document.createElement('span');
+                    const row = cloneTemplate(ownerDashboard, '[data-owner-order-row-template]');
+                    row.querySelector('[data-order-code]').textContent = order.order_code;
+                    row.querySelector('[data-order-customer]').textContent = order.customer_name;
+                    const status = row.querySelector('[data-order-status]');
                     status.className = `owner-order-status owner-order-status-${order.status}`;
                     status.textContent = order.status === 'menunggu' ? 'Menunggu' : 'Diproses';
-                    statusCell.append(status);
-
-                    addCell(row, order.service_type, 'Layanan');
-                    addCell(row, formatDate(order.created_at), 'Waktu masuk');
+                    row.querySelector('[data-order-service-name]').textContent = order.service_type;
+                    row.querySelector('[data-order-created]').textContent = formatDate(order.created_at);
                     ordersTable.append(row);
                 });
             }
@@ -1220,56 +1200,16 @@ if (cashierDashboard instanceof HTMLElement) {
             renderChart(recentOrders);
         };
 
-        const renderUsers = (users) => {
-            const activeUsers = users.filter((user) => user.is_active).length;
-            ownerDashboard.querySelector('[data-owner-users-count]').textContent =
-                `${activeUsers} aktif dari ${users.length} akun kasir`;
-            usersTable.replaceChildren();
-
-            if (users.length === 0) {
-                const row = document.createElement('tr');
-                const cell = document.createElement('td');
-                cell.className = 'owner-empty';
-                cell.colSpan = 3;
-                cell.textContent = 'Belum ada akun kasir.';
-                row.append(cell);
-                usersTable.append(row);
-                return;
-            }
-
-            users.forEach((user) => {
-                const row = document.createElement('tr');
-                addCell(row, user.name, 'Nama');
-                addCell(row, user.username, 'Username');
-                const statusCell = addCell(row, '', 'Status akun');
-                const status = document.createElement('span');
-                status.className = `owner-user-status ${user.is_active ? 'owner-user-active' : 'owner-user-inactive'}`;
-                status.textContent = user.is_active ? 'Aktif' : 'Nonaktif';
-                statusCell.append(status);
-                usersTable.append(row);
-            });
-        };
-
         const loadOwnerData = async () => {
-            const results = await Promise.allSettled([
-                request('/api/orders'),
-                request('/api/owner/cashiers'),
-            ]);
-            const errors = [];
-
-            if (results[0].status === 'fulfilled') {
-                renderOrders(results[0].value.data);
-            } else {
-                errors.push(`Pesanan gagal dimuat: ${results[0].reason instanceof Error ? results[0].reason.message : 'Terjadi kesalahan.'}`);
+            try {
+                const { data: orders } = await request('/api/orders');
+                renderOrders(orders);
+                showOwnerErrors([]);
+            } catch (error) {
+                showOwnerErrors([
+                    `Pesanan gagal dimuat: ${error instanceof Error ? error.message : 'Terjadi kesalahan.'}`,
+                ]);
             }
-
-            if (results[1].status === 'fulfilled') {
-                renderUsers(results[1].value.data);
-            } else {
-                errors.push(`Pengguna gagal dimuat: ${results[1].reason instanceof Error ? results[1].reason.message : 'Terjadi kesalahan.'}`);
-            }
-
-            showOwnerErrors(errors);
         };
 
         if (!token) {
@@ -1285,6 +1225,7 @@ if (cashierDashboard instanceof HTMLElement) {
                     }
 
                     ownerDashboard.querySelector('[data-owner-name]').textContent = user.name;
+                    ownerDashboard.querySelector('[data-owner-laundry-name]').textContent = user.laundry_name || user.name;
                     loadOwnerData();
                 })
                 .catch((error) => {
@@ -1310,45 +1251,223 @@ if (cashierDashboard instanceof HTMLElement) {
         }
     }
 
-    if (!token) {
-        window.location.assign('/login');
-    } else {
-        request('/api/auth/me')
-            .then(({ user }) => {
-                const roles = user.roles ?? [];
-                canManageOrders = roles.includes('KASIR') && !roles.includes('PEMILIK');
+    const ownerUsersPage = document.querySelector('[data-owner-users-page]');
 
-                if (!canManageOrders) {
-                    const destination = roles.includes('PEMILIK')
-                        ? '/owner-dashboard'
-                        : roles.includes('KASIR') ? '/dashboard' : '/login';
-                    window.location.replace(destination);
-                    return;
-                }
+    if (ownerUsersPage instanceof HTMLElement) {
+        const token = sessionStorage.getItem(tokenKey);
+        const feedback = ownerUsersPage.querySelector('[data-owner-users-feedback]');
+        const usersTable = ownerUsersPage.querySelector('[data-owner-users]');
+        const usersCount = ownerUsersPage.querySelector('[data-owner-users-count]');
+        const userForm = ownerUsersPage.querySelector('[data-owner-user-form]');
+        const userFormTitle = ownerUsersPage.querySelector('#owner-user-form-title');
+        const newUserButton = ownerUsersPage.querySelector('[data-owner-user-new]');
+        const submitUserButton = ownerUsersPage.querySelector('[data-owner-user-submit]');
+        const cancelUserButton = ownerUsersPage.querySelector('[data-owner-user-cancel]');
+        let editingUserId = null;
 
-                nameLabel.textContent = user.name;
-                cashierDashboard.querySelector('.cashier-profile span').textContent = 'Kasir';
-                loadOrders();
-            })
-            .catch((error) => {
-                showDashboardError(error instanceof Error ? error.message : 'Sesi tidak dapat diperiksa.');
-            });
+        const request = async (path, method = 'GET', body = null) => {
+            const headers = {
+                Accept: 'application/json',
+                Authorization: `Bearer ${token}`,
+            };
+            const options = { method, headers };
 
-        cashierDashboard.querySelector('[data-cashier-refresh]').addEventListener('click', loadOrders);
-        cashierDashboard.querySelector('[data-cashier-logout]').addEventListener('click', async (event) => {
-            const button = event.currentTarget;
-            button.disabled = true;
+            if (body !== null) {
+                headers['Content-Type'] = 'application/json';
+                options.body = JSON.stringify(body);
+            }
+
+            const response = await fetch(path, options);
+            let payload;
 
             try {
-                await request('/api/auth/logout', 'POST');
-            } catch (error) {
-                showDashboardError(error instanceof Error ? error.message : 'Logout gagal.');
-                button.disabled = false;
+                payload = await response.json();
+            } catch {
+                throw new Error('Server mengirim respons yang tidak dapat dibaca.');
+            }
+
+            if (response.status === 401) {
+                sessionStorage.removeItem(tokenKey);
+                window.location.assign('/login');
+                throw new Error('Sesi berakhir. Silakan masuk kembali.');
+            }
+
+            if (!response.ok) {
+                const validationMessage = Object.values(payload.errors ?? {})[0]?.[0];
+                throw new Error(validationMessage ?? payload.message ?? 'Permintaan gagal. Coba lagi.');
+            }
+
+            return payload;
+        };
+
+        const showUsersFeedback = (message, isError = false) => {
+            feedback.textContent = message;
+            feedback.classList.toggle('is-error', isError);
+            feedback.classList.toggle('is-success', !isError);
+            feedback.hidden = !message;
+        };
+
+        const resetUserForm = () => {
+            userForm.reset();
+            userForm.hidden = true;
+            editingUserId = null;
+            userForm.elements.password.required = true;
+            userForm.elements.password_confirmation.required = true;
+            userFormTitle.textContent = 'Tambah akun kasir';
+            submitUserButton.textContent = 'Simpan pengguna';
+            newUserButton.textContent = '+ Tambah pengguna';
+        };
+
+        const editUser = (user) => {
+            userForm.reset();
+            editingUserId = user.id;
+            userForm.elements.name.value = user.name;
+            userForm.elements.username.value = user.username;
+            userForm.elements.email.value = user.email;
+            userForm.elements.password.required = false;
+            userForm.elements.password_confirmation.required = false;
+            userForm.hidden = false;
+            userFormTitle.textContent = `Ubah akun ${user.name}`;
+            submitUserButton.textContent = 'Simpan perubahan';
+            newUserButton.textContent = '+ Tambah pengguna';
+            userForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+
+        const renderUsers = (users) => {
+            const activeUsers = users.filter((user) => user.is_active).length;
+            usersCount.textContent = `${activeUsers} aktif dari ${users.length} akun kasir`;
+            usersTable.replaceChildren();
+
+            if (users.length === 0) {
+                const row = cloneTemplate(ownerUsersPage, '[data-owner-user-empty-template]');
+                row.querySelector('[data-empty-message]').textContent = 'Belum ada akun kasir.';
+                usersTable.append(row);
                 return;
             }
 
-            sessionStorage.removeItem(tokenKey);
-            window.location.assign('/login');
+            users.forEach((user) => {
+                const row = cloneTemplate(ownerUsersPage, '[data-owner-user-row-template]');
+                row.querySelector('[data-user-name]').textContent = user.name;
+                row.querySelector('[data-user-username]').textContent = user.username;
+                row.querySelector('[data-user-email]').textContent = user.email;
+                const status = row.querySelector('[data-user-status]');
+                status.className = `owner-user-status ${user.is_active ? 'owner-user-active' : 'owner-user-inactive'}`;
+                status.textContent = user.is_active ? 'Aktif' : 'Nonaktif';
+                row.querySelector('[data-user-edit]').addEventListener('click', () => editUser(user));
+
+                const toggleButton = row.querySelector('[data-user-toggle]');
+                toggleButton.textContent = user.is_active ? 'Nonaktifkan' : 'Aktifkan';
+                toggleButton.classList.toggle('service-delete-button', user.is_active);
+                toggleButton.addEventListener('click', async () => {
+                    if (user.is_active && !window.confirm(`Nonaktifkan akun ${user.name}? Akun ini tidak dapat masuk sampai diaktifkan kembali.`)) {
+                        return;
+                    }
+
+                    toggleButton.disabled = true;
+                    try {
+                        const result = user.is_active
+                            ? await request(`/api/owner/cashiers/${user.id}`, 'DELETE')
+                            : await request(`/api/owner/cashiers/${user.id}`, 'PATCH', { is_active: true });
+                        const loaded = await loadUsers();
+                        if (loaded) {
+                            showUsersFeedback(result.message);
+                        } else {
+                            toggleButton.disabled = false;
+                        }
+                    } catch (error) {
+                        showUsersFeedback(error instanceof Error ? error.message : 'Status akun gagal diperbarui.', true);
+                        toggleButton.disabled = false;
+                    }
+                });
+                usersTable.append(row);
+            });
+        };
+
+        const loadUsers = async () => {
+            showUsersFeedback('');
+            try {
+                const { data: users } = await request('/api/owner/cashiers');
+                renderUsers(users);
+                return true;
+            } catch (error) {
+                showUsersFeedback(`Pengguna gagal dimuat: ${error instanceof Error ? error.message : 'Terjadi kesalahan.'}`, true);
+                return false;
+            }
+        };
+
+        newUserButton.addEventListener('click', () => {
+            if (!userForm.hidden && editingUserId === null) {
+                resetUserForm();
+                return;
+            }
+
+            resetUserForm();
+            userForm.hidden = false;
+            userForm.elements.name.focus();
         });
+        cancelUserButton.addEventListener('click', resetUserForm);
+
+        userForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            submitUserButton.disabled = true;
+
+            const values = Object.fromEntries(new FormData(userForm).entries());
+            if (!values.password) {
+                delete values.password;
+                delete values.password_confirmation;
+            }
+
+            try {
+                const result = editingUserId
+                    ? await request(`/api/owner/cashiers/${editingUserId}`, 'PATCH', values)
+                    : await request('/api/owner/cashiers', 'POST', values);
+                resetUserForm();
+                const loaded = await loadUsers();
+                if (loaded) {
+                    showUsersFeedback(result.message);
+                }
+            } catch (error) {
+                showUsersFeedback(error instanceof Error ? error.message : 'Akun gagal disimpan.', true);
+            } finally {
+                submitUserButton.disabled = false;
+            }
+        });
+
+        if (!token) {
+            window.location.assign('/login');
+        } else {
+            request('/api/auth/me')
+                .then(({ user }) => {
+                    const roles = user.roles ?? [];
+
+                    if (!roles.includes('PEMILIK')) {
+                        window.location.replace(roles.includes('KASIR') ? '/dashboard' : '/login');
+                        return;
+                    }
+
+                    ownerUsersPage.querySelector('[data-owner-users-name]').textContent = user.name;
+                    ownerUsersPage.querySelector('[data-owner-laundry-name]').textContent = user.laundry_name || user.name;
+                    loadUsers();
+                })
+                .catch((error) => {
+                    showUsersFeedback(`Sesi tidak dapat diperiksa: ${error instanceof Error ? error.message : 'Terjadi kesalahan.'}`, true);
+                });
+
+            ownerUsersPage.querySelector('[data-owner-users-refresh]').addEventListener('click', loadUsers);
+            ownerUsersPage.querySelector('[data-owner-users-logout]').addEventListener('click', async (event) => {
+                const button = event.currentTarget;
+                button.disabled = true;
+
+                try {
+                    await request('/api/auth/logout', 'POST');
+                } catch (error) {
+                    showUsersFeedback(error instanceof Error ? error.message : 'Logout gagal.', true);
+                    button.disabled = false;
+                    return;
+                }
+
+                sessionStorage.removeItem(tokenKey);
+                window.location.assign('/login');
+            });
+        }
     }
-}

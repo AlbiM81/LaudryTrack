@@ -19,6 +19,18 @@
         </div>
 
         <div class="form-field">
+            <label for="laundry_name">Nama laundry</label>
+            <input id="laundry_name" name="laundry_name" type="text" value="{{ old('laundry_name') }}" maxlength="255" required>
+            @error('laundry_name') <p class="validation-error">{{ $message }}</p> @enderror
+        </div>
+
+        <div class="form-field">
+            <label for="phone_number">Nomor telepon</label>
+            <input id="phone_number" name="phone_number" type="tel" value="{{ old('phone_number') }}" autocomplete="tel" maxlength="30" required>
+            @error('phone_number') <p class="validation-error">{{ $message }}</p> @enderror
+        </div>
+
+        <div class="form-field">
             <label for="username">Username</label>
             <input id="username" name="username" type="text" value="{{ old('username') }}" autocomplete="username" maxlength="100" required>
             @error('username') <p class="validation-error">{{ $message }}</p> @enderror

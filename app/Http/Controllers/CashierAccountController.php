@@ -12,9 +12,11 @@ use Spatie\Permission\Models\Role;
 
 class CashierAccountController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
+        $ownerId = $this->currentLaundryOwnerId($request);
         $cashiers = User::role('KASIR')
+            ->where('owner_id', $ownerId)
             ->orderBy('name')
             ->get()
             ->map(fn (User $cashier): array => $this->cashierPayload($cashier));
@@ -24,6 +26,7 @@ class CashierAccountController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $ownerId = $this->currentLaundryOwnerId($request);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'username' => ['required', 'string', 'alpha_dash', 'max:100', 'unique:users,username'],
@@ -31,9 +34,10 @@ class CashierAccountController extends Controller
             'password' => ['required', 'string', Password::min(8), 'confirmed'],
         ]);
 
-        $cashier = DB::transaction(function () use ($validated): User {
+        $cashier = DB::transaction(function () use ($validated, $ownerId): User {
             $cashier = User::create([
                 ...$validated,
+                'owner_id' => $ownerId,
                 'is_active' => true,
             ]);
             Role::findOrCreate('KASIR', 'web');
@@ -48,16 +52,16 @@ class CashierAccountController extends Controller
         ], 201);
     }
 
-    public function show(User $cashier): JsonResponse
+    public function show(Request $request, User $cashier): JsonResponse
     {
-        $this->ensureCashier($cashier);
+        $this->ensureCashier($request, $cashier);
 
         return response()->json(['data' => $this->cashierPayload($cashier)]);
     }
 
     public function update(Request $request, User $cashier): JsonResponse
     {
-        $this->ensureCashier($cashier);
+        $this->ensureCashier($request, $cashier);
 
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
@@ -78,9 +82,16 @@ class CashierAccountController extends Controller
                 Rule::unique('users', 'email')->ignore($cashier->id),
             ],
             'password' => ['sometimes', 'required', 'string', Password::min(8), 'confirmed'],
+            'is_active' => ['sometimes', 'required', 'boolean'],
         ]);
 
-        $cashier->update($validated);
+        DB::transaction(function () use ($cashier, $validated): void {
+            $cashier->update($validated);
+
+            if (array_key_exists('is_active', $validated) && ! $validated['is_active']) {
+                $cashier->tokens()->delete();
+            }
+        });
 
         return response()->json([
             'message' => 'Akun Kasir berhasil diperbarui.',
@@ -88,9 +99,9 @@ class CashierAccountController extends Controller
         ]);
     }
 
-    public function destroy(User $cashier): JsonResponse
+    public function destroy(Request $request, User $cashier): JsonResponse
     {
-        $this->ensureCashier($cashier);
+        $this->ensureCashier($request, $cashier);
 
         DB::transaction(function () use ($cashier): void {
             $cashier->update(['is_active' => false]);
@@ -103,9 +114,10 @@ class CashierAccountController extends Controller
         ]);
     }
 
-    private function ensureCashier(User $user): void
+    private function ensureCashier(Request $request, User $cashier): void
     {
-        abort_unless($user->hasRole('KASIR'), 404);
+        $ownerId = $this->currentLaundryOwnerId($request);
+        abort_unless($cashier->hasRole('KASIR') && $cashier->owner_id === $ownerId, 404);
     }
 
     /**

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Order extends Model
 {
     protected $fillable = [
+        'owner_id',
         'order_code',
         'service_id',
         'customer_name',
@@ -22,9 +23,14 @@ class Order extends Model
         'status',
     ];
 
+    protected $hidden = [
+        'owner_id',
+    ];
+
     protected function casts(): array
     {
         return [
+            'owner_id' => 'integer',
             'weight_kg' => 'decimal:2',
             'quantity' => 'decimal:2',
             'price_per_kg' => 'decimal:2',
