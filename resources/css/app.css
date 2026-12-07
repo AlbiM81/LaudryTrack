@@ -755,8 +755,8 @@ input {
     display: grid;
     grid-template-columns: 220px minmax(0, 1fr);
     width: min(100% - 40px, 1440px);
-    min-height: calc(100vh - 40px);
-    margin: 20px auto;
+    min-height: 100vh;
+    margin: 0 auto;
     border: 1px solid #e6dfd3;
     background: #f5f1e9;
     box-shadow: 0 8px 26px rgb(34 42 51 / 8%);
@@ -1181,8 +1181,8 @@ input {
     .cashier-app {
         grid-template-columns: 180px minmax(0, 1fr);
         width: min(100% - 24px, 1440px);
-        min-height: calc(100vh - 24px);
-        margin: 12px auto;
+        min-height: 100vh;
+        margin: 0 auto;
     }
 
     .cashier-shortcuts {
@@ -2734,6 +2734,121 @@ input {
     font-size: 0.84rem;
 }
 
+.orders-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.orders-summary-late {
+    border-left-color: #b7342a;
+}
+
+.order-form-field small,
+.order-estimate {
+    color: #77818b;
+    font-size: 0.72rem;
+}
+
+.order-whatsapp-consent {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    margin-top: 13px;
+    color: #435163;
+    font-size: 0.8rem;
+    line-height: 1.45;
+}
+
+.order-whatsapp-consent input {
+    flex: 0 0 auto;
+    margin: 2px 0 0;
+    accent-color: #294e7c;
+}
+
+.order-estimate,
+.order-late-warning {
+    display: block;
+    margin-top: 4px;
+}
+
+.order-late-warning {
+    color: #a52a23;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.cashier-stats,
+.owner-stats {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.cashier-stat-late strong,
+.owner-stat-late strong {
+    color: #b7342a;
+}
+
+@media (max-width: 1050px) {
+    .owner-stats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .owner-stat:nth-child(2) {
+        border-right: 1px solid #e6dfd3;
+    }
+
+    .owner-stat:nth-child(3n) {
+        border-right: 0;
+    }
+
+    .owner-stat:nth-child(-n + 3) {
+        border-bottom: 1px solid #e6dfd3;
+    }
+}
+
+@media (max-width: 900px) {
+    .cashier-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cashier-stat:nth-child(2n) {
+        border-right: 0;
+    }
+
+    .cashier-stat:nth-child(-n + 4) {
+        border-bottom: 1px solid #e6dfd3;
+    }
+}
+
+@media (max-width: 760px) {
+    .orders-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 680px) {
+    .owner-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .owner-stat:nth-child(2n) {
+        border-right: 0;
+    }
+
+    .owner-stat:nth-child(-n + 4) {
+        border-bottom: 1px solid #e6dfd3;
+    }
+}
+
+@media (max-width: 520px) {
+    .orders-summary {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.landing-preview-note.is-late {
+    color: #a52a23;
+    font-weight: 700;
+}
+
 .orders-embedded .orders-main {
     width: 100%;
     margin: 0;
@@ -3398,4 +3513,75 @@ input {
         flex-direction: column;
         gap: 8px;
     }
+}
+
+@media (min-width: 1121px) {
+    .orders-table-scroll {
+        overflow-x: hidden;
+    }
+
+    .orders-table {
+        width: 100%;
+        table-layout: fixed;
+        white-space: normal;
+    }
+
+    .orders-table th:nth-child(1) { width: 17%; }
+    .orders-table th:nth-child(2) { width: 11%; }
+    .orders-table th:nth-child(3) { width: 12%; }
+    .orders-table th:nth-child(4) { width: 6%; }
+    .orders-table th:nth-child(5) { width: 8%; }
+    .orders-table th:nth-child(6) { width: 9%; }
+    .orders-table th:nth-child(7) { width: 12%; }
+    .orders-table th:nth-child(8) { width: 25%; }
+
+    .orders-table td {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .orders-table td:first-child {
+        font-size: 0.76rem;
+    }
+
+    .order-status,
+    .cashier-status,
+    .owner-order-status {
+        white-space: nowrap;
+    }
+
+    .orders-actions {
+        flex-wrap: wrap;
+    }
+}
+
+.order-timeliness {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: 4px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: normal;
+}
+
+.order-timeliness[hidden] {
+    display: none;
+}
+
+.order-timeliness-late {
+    background: #fff0ef;
+    color: #a52a23;
+}
+
+.order-timeliness-on-time {
+    background: #eaf7ef;
+    color: #287044;
+}
+
+.order-timeliness-unknown {
+    background: #edf0f2;
+    color: #64707a;
 }

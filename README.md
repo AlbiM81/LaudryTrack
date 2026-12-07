@@ -45,6 +45,34 @@ Endpoint tersedia di prefix `/api`:
 
 Pendaftaran Pemilik tersedia di `/register`. Pemulihan kata sandi tersedia di `/forgot-password` dan dikirim melalui email. Untuk pengiriman email sungguhan, atur `MAIL_MAILER=smtp` beserta host, port, username, password, dan pengirim email di environment server. Mailer `log` hanya menulis tautan reset ke log aplikasi.
 
+## Estimasi dan notifikasi WhatsApp
+
+Estimasi siap diambil dihitung dari tanggal pesanan dibuat ditambah `estimated_days` pada layanan. Pesanan aktif yang melewati tanggal estimasi diberi peringatan terlambat; order lama yang tidak memiliki estimasi tidak dianggap terlambat. Form pesanan meminta nomor WhatsApp, tetapi notifikasi hanya dikirim jika pelanggan mencentang persetujuan WhatsApp.
+
+Integrasi menggunakan WhatsApp Business Cloud API. Isi variabel berikut di environment server; jangan simpan access token di source code:
+
+```dotenv
+WHATSAPP_BASE_URL=https://graph.facebook.com
+WHATSAPP_API_VERSION=v22.0
+WHATSAPP_PHONE_NUMBER_ID=
+WHATSAPP_ACCESS_TOKEN=
+WHATSAPP_COMPLETED_TEMPLATE=
+WHATSAPP_LATE_TEMPLATE=
+WHATSAPP_TEMPLATE_LANGUAGE=id
+```
+
+Buat dan minta persetujuan Meta untuk dua template berbahasa yang sesuai. Template selesai memakai urutan parameter body: nama pelanggan, kode pesanan, layanan, nama laundry. Template terlambat memakai: nama pelanggan, kode pesanan, layanan, tanggal estimasi (`dd-mm-yyyy`). Isi `WHATSAPP_COMPLETED_TEMPLATE` dan `WHATSAPP_LATE_TEMPLATE` dengan nama template yang disetujui. Jika konfigurasi belum lengkap, notifikasi tetap menunggu dan tidak akan dikirim.
+
+Jalankan migrasi, worker antrean, dan scheduler:
+
+```bash
+php artisan migrate
+php artisan queue:work
+php artisan schedule:work
+```
+
+Worker dan scheduler perlu berjalan terus-menerus. Di Windows/XAMPP, jalankan keduanya sebagai proses terpisah atau atur melalui Windows Task Scheduler. Di server yang menggunakan cron, jalankan `php artisan schedule:run` setiap menit. Pemeriksaan keterlambatan berjalan setiap 15 menit dan membuat paling banyak satu pengingat terlambat per pesanan.
+
 ## Learning Laravel
 
 Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.

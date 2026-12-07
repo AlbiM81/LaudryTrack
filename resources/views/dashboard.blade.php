@@ -14,7 +14,6 @@
             <nav class="cashier-nav" aria-label="Navigasi kasir">
                 <a class="is-current" href="#dashboard" aria-current="page" data-dashboard-view-link="dashboard">Dashboard</a>
                 <a href="#orders" data-dashboard-view-link="orders">Pesanan</a>
-                <a href="#order-form" data-dashboard-view-link="order-form">Pesanan Baru</a>
                 <a href="#orders">Pelanggan</a>
                 <a href="#orders">Pembayaran</a>
             </nav>
@@ -66,6 +65,10 @@
                     <span>Siap diambil</span>
                     <strong data-cashier-ready>0</strong>
                 </article>
+                <article class="cashier-stat cashier-stat-late">
+                    <span>Terlambat</span>
+                    <strong data-cashier-late>0</strong>
+                </article>
                 <article class="cashier-stat cashier-stat-picked">
                     <span>Sudah diambil</span>
                     <strong data-cashier-picked>0</strong>
@@ -88,11 +91,12 @@
                                 <th>Pelanggan</th>
                                 <th>Layanan</th>
                                 <th>Status</th>
+                                <th>Ketepatan</th>
                                 <th>Aksi</th>
                             </tr>
                         </thead>
                         <tbody data-cashier-orders>
-                            <tr><td class="cashier-empty" colspan="5">Memuat pesanan...</td></tr>
+                            <tr><td class="cashier-empty" colspan="6">Memuat pesanan...</td></tr>
                         </tbody>
                     </table>
                 </div>

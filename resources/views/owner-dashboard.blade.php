@@ -53,6 +53,11 @@
                     <strong data-owner-attention>0</strong>
                     <small>Menunggu atau diproses</small>
                 </article>
+                <article class="owner-stat owner-stat-late">
+                    <span>Terlambat</span>
+                    <strong data-owner-late>0</strong>
+                    <small>Melewati tanggal estimasi</small>
+                </article>
                 <article class="owner-stat">
                     <span>Pesanan aktif</span>
                     <strong data-owner-active>0</strong>
@@ -69,8 +74,6 @@
                     <small>Bukan status pelunasan</small>
                 </article>
             </section>
-
-            <p class="owner-data-note">Tanggal estimasi dan pembayaran belum dicatat pada data pesanan, jadi keterlambatan dan tagihan belum lunas belum dapat dihitung.</p>
 
             <div class="owner-content-grid">
                 <section class="owner-panel owner-orders-panel" id="owner-orders" aria-labelledby="owner-orders-title">
@@ -89,11 +92,12 @@
                                     <th>Pelanggan</th>
                                     <th>Status</th>
                                     <th>Layanan</th>
-                                    <th>Waktu masuk</th>
+                                    <th>Estimasi</th>
+                                    <th>Ketepatan</th>
                                 </tr>
                             </thead>
                             <tbody data-owner-orders>
-                                <tr><td class="owner-empty" colspan="5">Memuat pesanan...</td></tr>
+                                <tr><td class="owner-empty" colspan="6">Memuat pesanan...</td></tr>
                             </tbody>
                         </table>
                     </div>

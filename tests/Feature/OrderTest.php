@@ -5,7 +5,13 @@ namespace Tests\Feature;
 use App\Models\Order;
 use App\Models\Service;
 use App\Models\User;
+use App\Services\WhatsAppCloudApi;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class OrderTest extends TestCase
@@ -43,6 +49,8 @@ class OrderTest extends TestCase
                     'order_code' => $order->order_code,
                     'service_type' => 'Cuci Kering',
                     'status' => 'diproses',
+                    'estimated_ready_at' => null,
+                    'is_late' => false,
                 ],
             ]);
 
@@ -66,13 +74,19 @@ class OrderTest extends TestCase
             ->assertSee('data-cashier-dashboard', false)
             ->assertSee('Dashboard Kasir')
             ->assertSee('Antrean kerja')
+            ->assertDontSee('data-dashboard-view-link="order-form"', false)
             ->assertSee('Pesanan baru')
             ->assertSee('data-orders-app', false)
             ->assertSee('data-orders-list', false)
             ->assertSee('name="service_id"', false)
             ->assertSee('name="quantity"', false)
+            ->assertSee('name="customer_phone"', false)
+            ->assertSee('name="customer_whatsapp_opt_in"', false)
+            ->assertSee('data-cashier-late', false)
+            ->assertSee('data-order-timeliness', false)
+            ->assertSee('Ketepatan')
             ->assertSee('id="orders" hidden', false)
-            ->assertSee('data-orders-status-tab', false)
+            ->assertSee('data-orders-status-tab="terlambat"', false)
             ->assertSee('data-dashboard-content', false);
     }
 
@@ -83,6 +97,8 @@ class OrderTest extends TestCase
             ->assertSee('data-owner-dashboard', false)
             ->assertSee('Dashboard Pemilik')
             ->assertSee('data-owner-laundry-name', false)
+            ->assertSee('data-owner-late', false)
+            ->assertSee('Ketepatan')
             ->assertSee('Pesanan perlu perhatian')
             ->assertSee(route('owner.users'), false)
             ->assertDontSee('data-owner-users', false)
@@ -121,6 +137,7 @@ class OrderTest extends TestCase
         $created = $this->actingAs($cashier, 'sanctum')
             ->postJson('/api/orders', [
                 'customer_name' => 'Budi',
+                'customer_phone' => '08123456789',
                 'service_type' => 'Cuci Kering',
                 'weight_kg' => 2.5,
                 'price_per_kg' => 8000,
@@ -128,7 +145,8 @@ class OrderTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.customer_name', 'Budi')
             ->assertJsonPath('data.total', '20000.00')
-            ->assertJsonPath('data.status', 'menunggu');
+            ->assertJsonPath('data.status', 'menunggu')
+            ->assertJsonPath('data.customer_phone', '628123456789');
 
         $orderId = $created->json('data.id');
         $orderCode = $created->json('data.order_code');
@@ -174,6 +192,7 @@ class OrderTest extends TestCase
         $cashier = User::factory()->create(['owner_id' => $owner->id]);
         $payload = [
             'customer_name' => 'Siti',
+            'customer_phone' => '08123456789',
             'service_type' => 'Cuci Setrika',
             'weight_kg' => 1.25,
             'price_per_kg' => 10000,
@@ -209,12 +228,30 @@ class OrderTest extends TestCase
         $this->actingAs($cashier, 'sanctum')
             ->postJson('/api/orders', [
                 'customer_name' => 'Budi',
+                'customer_phone' => '08123456789',
                 'service_type' => 'Cuci Kering',
                 'weight_kg' => 0,
                 'price_per_kg' => 8000,
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('weight_kg');
+    }
+
+    public function test_order_phone_is_required_with_an_indonesian_validation_message(): void
+    {
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
+
+        $this->actingAs($cashier, 'sanctum')
+            ->postJson('/api/orders', [
+                'customer_name' => 'Budi',
+                'service_type' => 'Cuci Kering',
+                'weight_kg' => 1,
+                'price_per_kg' => 8000,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.customer_phone.0', 'Nomor WhatsApp pelanggan wajib diisi.');
     }
 
     public function test_owner_can_read_orders_but_cannot_create_update_or_cancel_them(): void
@@ -225,6 +262,7 @@ class OrderTest extends TestCase
         $created = $this->actingAs($cashier, 'sanctum')
             ->postJson('/api/orders', [
                 'customer_name' => 'Dina',
+                'customer_phone' => '08123456789',
                 'service_type' => 'Cuci Kering',
                 'weight_kg' => 2,
                 'price_per_kg' => 7000,
@@ -239,6 +277,7 @@ class OrderTest extends TestCase
         $this->getJson('/api/orders/'.$orderId)->assertOk();
         $this->postJson('/api/orders', [
             'customer_name' => 'Tidak boleh',
+            'customer_phone' => '08123456789',
             'service_type' => 'Cuci',
             'weight_kg' => 1,
             'price_per_kg' => 1000,
@@ -264,6 +303,7 @@ class OrderTest extends TestCase
         $order = $this->actingAs($firstCashier, 'sanctum')
             ->postJson('/api/orders', [
                 'customer_name' => 'Pelanggan Pertama',
+                'customer_phone' => '08123456789',
                 'service_type' => 'Cuci Kering',
                 'weight_kg' => 2,
                 'price_per_kg' => 8000,
@@ -303,10 +343,174 @@ class OrderTest extends TestCase
         $this->actingAs($cashier, 'sanctum')
             ->postJson('/api/orders', [
                 'customer_name' => 'Budi',
+                'customer_phone' => '08123456789',
                 'service_id' => $otherService->id,
                 'quantity' => 1,
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('service_id');
+    }
+
+    public function test_order_estimate_and_late_state_follow_jakarta_calendar_days(): void
+    {
+        $this->travelTo(Carbon::parse('2026-03-01 18:00:00', 'UTC'));
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
+        $service = Service::create([
+            'owner_id' => $owner->id,
+            'name' => 'Cuci Reguler',
+            'price' => 10000,
+            'unit' => 'kg',
+            'estimated_days' => 2,
+        ]);
+
+        $order = $this->actingAs($cashier, 'sanctum')
+            ->postJson('/api/orders', [
+                'customer_name' => 'Ayu',
+                'customer_phone' => '08123456789',
+                'service_id' => $service->id,
+                'quantity' => 1,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.estimated_ready_at', '2026-03-04')
+            ->assertJsonPath('data.is_late', false)
+            ->json('data');
+
+        $this->travelTo(Carbon::parse('2026-03-03 18:00:00', 'UTC'));
+        $this->getJson('/api/orders/'.$order['id'])
+            ->assertOk()
+            ->assertJsonPath('data.is_late', false);
+
+        $this->travelTo(Carbon::parse('2026-03-04 18:00:00', 'UTC'));
+        $this->getJson('/api/orders/'.$order['id'])
+            ->assertOk()
+            ->assertJsonPath('data.is_late', true);
+    }
+
+    public function test_completion_notification_is_queued_only_with_customer_consent(): void
+    {
+        Config::set('services.whatsapp.phone_number_id', '123456789');
+        Config::set('services.whatsapp.access_token', 'test-token');
+        Config::set('services.whatsapp.completed_template', 'laundry_completed');
+        Http::fake([
+            'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.completed']]], 200),
+        ]);
+
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
+        $created = $this->actingAs($cashier, 'sanctum')
+            ->postJson('/api/orders', [
+                'customer_name' => 'Ayu',
+                'customer_phone' => '08123456789',
+                'customer_whatsapp_opt_in' => true,
+                'service_type' => 'Cuci Reguler',
+                'weight_kg' => 1,
+                'price_per_kg' => 10000,
+            ])
+            ->assertCreated();
+
+        $this->patchJson('/api/orders/'.$created->json('data.id'), ['status' => 'selesai'])
+            ->assertOk()
+            ->assertJsonPath('data.notifications.0.event', 'completed')
+            ->assertJsonPath('data.notifications.0.status', 'sent');
+
+        $this->assertDatabaseHas('order_notifications', [
+            'order_id' => $created->json('data.id'),
+            'event' => 'completed',
+            'status' => 'sent',
+        ]);
+        $this->patchJson('/api/orders/'.$created->json('data.id'), ['status' => 'diambil'])->assertOk();
+        $this->assertDatabaseCount('order_notifications', 1);
+
+        $withoutConsent = $this->postJson('/api/orders', [
+            'customer_name' => 'Budi',
+            'customer_phone' => '08123456789',
+            'service_type' => 'Cuci Reguler',
+            'weight_kg' => 1,
+            'price_per_kg' => 10000,
+        ])->assertCreated();
+
+        $this->patchJson('/api/orders/'.$withoutConsent->json('data.id'), ['status' => 'selesai'])
+            ->assertOk()
+            ->assertJsonPath('data.notifications', []);
+        $this->assertDatabaseMissing('order_notifications', [
+            'order_id' => $withoutConsent->json('data.id'),
+            'event' => 'completed',
+        ]);
+        Http::assertSentCount(1);
+    }
+
+    public function test_overdue_command_creates_only_one_reminder_per_order(): void
+    {
+        $this->travelTo(Carbon::parse('2026-03-01 18:00:00', 'UTC'));
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
+        $service = Service::create([
+            'owner_id' => $owner->id,
+            'name' => 'Cuci Express',
+            'price' => 15000,
+            'unit' => 'kg',
+            'estimated_days' => 1,
+        ]);
+
+        $order = $this->actingAs($cashier, 'sanctum')
+            ->postJson('/api/orders', [
+                'customer_name' => 'Ayu',
+                'customer_phone' => '08123456789',
+                'customer_whatsapp_opt_in' => true,
+                'service_id' => $service->id,
+                'quantity' => 1,
+            ])
+            ->assertCreated()
+            ->json('data');
+
+        $this->travelTo(Carbon::parse('2026-03-03 18:00:00', 'UTC'));
+        Artisan::call('orders:process-reminders');
+        Artisan::call('orders:process-reminders');
+
+        $this->assertDatabaseCount('order_notifications', 1);
+        $this->assertDatabaseHas('order_notifications', [
+            'order_id' => $order['id'],
+            'event' => 'late',
+            'status' => 'pending',
+        ]);
+    }
+
+    public function test_whatsapp_client_sends_the_approved_template_parameters(): void
+    {
+        Config::set('services.whatsapp.phone_number_id', '123456789');
+        Config::set('services.whatsapp.access_token', 'test-token');
+        Config::set('services.whatsapp.completed_template', 'laundry_completed');
+        Config::set('services.whatsapp.language', 'id');
+        Http::fake([
+            'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.test']]], 200),
+        ]);
+
+        $owner = User::factory()->create(['laundry_name' => 'Laundry Ayu']);
+        $order = Order::create([
+            'owner_id' => $owner->id,
+            'order_code' => 'ORD-01JEXAMPLE123456789',
+            'customer_name' => 'Ayu',
+            'customer_phone' => '628123456789',
+            'customer_whatsapp_opt_in' => true,
+            'service_type' => 'Cuci Reguler',
+            'weight_kg' => 1,
+            'price_per_kg' => 10000,
+            'total' => 10000,
+            'status' => 'selesai',
+        ]);
+        $notification = $order->notifications()->create([
+            'event' => 'completed',
+            'status' => 'queued',
+        ]);
+
+        $this->assertSame('wamid.test', app(WhatsAppCloudApi::class)->sendTemplate($notification));
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://graph.facebook.com/v22.0/123456789/messages'
+            && $request['to'] === '628123456789'
+            && $request['template']['name'] === 'laundry_completed'
+            && $request['template']['components'][0]['parameters'][3]['text'] === 'Laundry Ayu');
     }
 }
