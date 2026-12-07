@@ -42,13 +42,14 @@ class AuthController extends Controller
     }
 
     /**
-     * @return array{id: int, name: string, username: string, email: string, roles: array<int, string>}
+     * @return array{id: int, name: string, laundry_name: string|null, username: string, email: string, roles: array<int, string>}
      */
     private function userPayload(User $user): array
     {
         return [
             'id' => $user->id,
             'name' => $user->name,
+            'laundry_name' => $user->laundry_name,
             'username' => $user->username,
             'email' => $user->email,
             'roles' => $user->getRoleNames()->all(),

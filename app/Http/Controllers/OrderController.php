@@ -30,19 +30,22 @@ class OrderController extends Controller
         ]);
     }
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
+        $ownerId = $this->currentLaundryOwnerId($request);
+
         return response()->json([
-            'data' => Order::orderByDesc('created_at')->get(),
+            'data' => Order::where('owner_id', $ownerId)->orderByDesc('created_at')->get(),
         ]);
     }
 
     public function store(Request $request): JsonResponse
     {
+        $ownerId = $this->currentLaundryOwnerId($request);
         $usesServiceCatalog = $request->has('service_id');
         $validated = $request->validate($usesServiceCatalog ? [
             'customer_name' => ['required', 'string', 'max:255'],
-            'service_id' => ['required', 'integer', 'exists:services,id'],
+            'service_id' => ['required', 'integer', Rule::exists('services', 'id')->where('owner_id', $ownerId)],
             'quantity' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
             'status' => ['sometimes', 'required', Rule::in(['menunggu', 'diproses', 'selesai', 'diambil'])],
         ] : [
@@ -53,11 +56,14 @@ class OrderController extends Controller
             'status' => ['sometimes', 'required', Rule::in(['menunggu', 'diproses', 'selesai', 'diambil'])],
         ]);
 
-        $service = $usesServiceCatalog ? Service::findOrFail($validated['service_id']) : null;
+        $service = $usesServiceCatalog
+            ? Service::where('owner_id', $ownerId)->findOrFail($validated['service_id'])
+            : null;
         $quantity = $service ? $validated['quantity'] : $validated['weight_kg'];
         $unitPrice = $service ? $service->price : $validated['price_per_kg'];
 
         $order = Order::create([
+            'owner_id' => $ownerId,
             'customer_name' => $validated['customer_name'],
             'service_id' => $service?->id,
             'service_type' => $service?->name ?? $validated['service_type'],
@@ -78,22 +84,26 @@ class OrderController extends Controller
         ], 201);
     }
 
-    public function show(Order $order): JsonResponse
+    public function show(Request $request, Order $order): JsonResponse
     {
+        $this->ensureOwnedBy($order, $this->currentLaundryOwnerId($request));
+
         return response()->json(['data' => $order]);
     }
 
     public function update(Request $request, Order $order): JsonResponse
     {
+        $ownerId = $this->currentLaundryOwnerId($request);
+        $this->ensureOwnedBy($order, $ownerId);
         abort_if($order->status === 'dibatalkan', 422, 'Pesanan yang dibatalkan tidak dapat diubah.');
 
         if ($request->has('service_id')) {
             $validated = $request->validate([
-                'service_id' => ['required', 'integer', 'exists:services,id'],
+                'service_id' => ['required', 'integer', Rule::exists('services', 'id')->where('owner_id', $ownerId)],
                 'quantity' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
                 'status' => ['sometimes', 'required', Rule::in(['menunggu', 'diproses', 'selesai', 'diambil'])],
             ]);
-            $service = Service::findOrFail($validated['service_id']);
+            $service = Service::where('owner_id', $ownerId)->findOrFail($validated['service_id']);
             $quantity = $validated['quantity'];
             $unitPrice = $service->price;
 
@@ -139,8 +149,9 @@ class OrderController extends Controller
         ]);
     }
 
-    public function destroy(Order $order): JsonResponse
+    public function destroy(Request $request, Order $order): JsonResponse
     {
+        $this->ensureOwnedBy($order, $this->currentLaundryOwnerId($request));
         $order->update(['status' => 'dibatalkan']);
 
         return response()->json([

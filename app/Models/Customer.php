@@ -9,8 +9,20 @@ class Customer extends Model
 {
     use HasFactory;
 
+    protected function casts(): array
+    {
+        return [
+            'owner_id' => 'integer',
+        ];
+    }
+
     protected $fillable = [
+        'owner_id',
         'name',
         'phone_number',
+    ];
+
+    protected $hidden = [
+        'owner_id',
     ];
 }

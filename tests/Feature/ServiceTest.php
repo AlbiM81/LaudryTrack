@@ -55,13 +55,16 @@ class ServiceTest extends TestCase
 
     public function test_only_owners_can_manage_services_while_cashiers_can_list_them(): void
     {
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
         $service = Service::create([
+            'owner_id' => $owner->id,
             'name' => 'Cuci Sepatu',
             'price' => 25000,
             'unit' => 'pasang',
             'estimated_days' => 4,
         ]);
-        $cashier = User::factory()->create();
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
 
         $this->actingAs($cashier, 'sanctum')
             ->getJson('/api/services')
@@ -87,8 +90,11 @@ class ServiceTest extends TestCase
 
     public function test_orders_use_service_pricing_and_keep_historical_snapshots(): void
     {
-        $cashier = User::factory()->create();
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
         $service = Service::create([
+            'owner_id' => $owner->id,
             'name' => 'Cuci Sepatu',
             'price' => 25000,
             'unit' => 'pasang',
@@ -134,8 +140,6 @@ class ServiceTest extends TestCase
             ->assertJsonPath('data.estimated_days', 2)
             ->assertJsonPath('data.total', '90000.00');
 
-        $owner = User::factory()->create();
-        $owner->syncRoles(['PEMILIK']);
         $this->actingAs($owner, 'sanctum')
             ->deleteJson('/api/services/'.$service->id)
             ->assertOk();
@@ -165,5 +169,38 @@ class ServiceTest extends TestCase
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['name', 'price', 'unit', 'estimated_days']);
+    }
+
+    public function test_service_names_and_access_are_scoped_to_each_owner(): void
+    {
+        $firstOwner = User::factory()->create();
+        $firstOwner->syncRoles(['PEMILIK']);
+        $secondOwner = User::factory()->create();
+        $secondOwner->syncRoles(['PEMILIK']);
+        $firstPayload = [
+            'name' => 'Cuci Reguler',
+            'price' => 10000,
+            'unit' => 'kg',
+            'estimated_days' => 2,
+        ];
+
+        $firstService = $this->actingAs($firstOwner, 'sanctum')
+            ->postJson('/api/services', $firstPayload)
+            ->assertCreated()
+            ->json('data');
+
+        $secondService = $this->actingAs($secondOwner, 'sanctum')
+            ->postJson('/api/services', $firstPayload)
+            ->assertCreated()
+            ->json('data');
+
+        $this->assertNotSame($firstService['id'], $secondService['id']);
+        $this->getJson('/api/services')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $secondService['id']);
+
+        $this->patchJson('/api/services/'.$firstService['id'], ['price' => 5000])->assertNotFound();
+        $this->deleteJson('/api/services/'.$firstService['id'])->assertNotFound();
     }
 }

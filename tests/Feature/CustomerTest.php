@@ -13,7 +13,8 @@ class CustomerTest extends TestCase
 
     public function test_staff_can_manage_customers(): void
     {
-        $staff = User::factory()->create();
+        $owner = $this->createOwner();
+        $staff = User::factory()->create(['owner_id' => $owner->id]);
 
         $created = $this->actingAs($staff, 'sanctum')
             ->postJson('/api/customers', [
@@ -52,7 +53,8 @@ class CustomerTest extends TestCase
 
     public function test_customer_creation_requires_a_name_and_phone_number(): void
     {
-        $staff = User::factory()->create();
+        $owner = $this->createOwner();
+        $staff = User::factory()->create(['owner_id' => $owner->id]);
 
         $this->actingAs($staff, 'sanctum')
             ->postJson('/api/customers', [
@@ -77,12 +79,52 @@ class CustomerTest extends TestCase
 
     public function test_customer_endpoints_return_not_found_for_unknown_customers(): void
     {
-        $staff = User::factory()->create();
+        $owner = $this->createOwner();
+        $staff = User::factory()->create(['owner_id' => $owner->id]);
 
         $this->actingAs($staff, 'sanctum')
             ->getJson('/api/customers/999999')
             ->assertNotFound();
 
         $this->assertSame(0, Customer::count());
+    }
+
+    public function test_customers_are_isolated_between_owners(): void
+    {
+        $firstOwner = $this->createOwner();
+        $secondOwner = $this->createOwner();
+        $firstCashier = User::factory()->create(['owner_id' => $firstOwner->id]);
+        $secondCashier = User::factory()->create(['owner_id' => $secondOwner->id]);
+
+        $customer = $this->actingAs($firstCashier, 'sanctum')
+            ->postJson('/api/customers', [
+                'name' => 'Pelanggan Pertama',
+                'phone_number' => '08123456789',
+            ])
+            ->assertCreated()
+            ->json('data');
+
+        $this->actingAs($secondCashier, 'sanctum')
+            ->getJson('/api/customers')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->getJson('/api/customers/'.$customer['id'])->assertNotFound();
+        $this->patchJson('/api/customers/'.$customer['id'], ['name' => 'Diubah'])->assertNotFound();
+        $this->deleteJson('/api/customers/'.$customer['id'])->assertNotFound();
+
+        $this->assertDatabaseHas('customers', [
+            'id' => $customer['id'],
+            'name' => 'Pelanggan Pertama',
+            'owner_id' => $firstOwner->id,
+        ]);
+    }
+
+    private function createOwner(): User
+    {
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+
+        return $owner;
     }
 }

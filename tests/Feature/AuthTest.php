@@ -78,6 +78,17 @@ class AuthTest extends TestCase
             ->assertOk();
     }
 
+    public function test_authenticated_owner_profile_includes_the_laundry_name(): void
+    {
+        $owner = User::factory()->create(['laundry_name' => 'Laundry Melati']);
+        $owner->syncRoles(['PEMILIK']);
+
+        $this->actingAs($owner, 'sanctum')
+            ->getJson('/api/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.laundry_name', 'Laundry Melati');
+    }
+
     public function test_login_rejects_invalid_credentials(): void
     {
         User::factory()->create([
@@ -99,6 +110,7 @@ class AuthTest extends TestCase
         $cashier = User::factory()->create([
             'username' => 'kasir-awal',
             'email' => 'kasir-awal@example.com',
+            'owner_id' => $owner->id,
         ]);
         $token = $cashier->createToken('test-token')->plainTextToken;
 
@@ -125,6 +137,17 @@ class AuthTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('data.name', 'Kasir Diperbarui');
+
+        $this->actingAs($owner, 'sanctum')
+            ->patchJson('/api/owner/cashiers/'.$cashier->id, [
+                'is_active' => false,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.is_active', false);
+
+        $this->assertDatabaseMissing('personal_access_tokens', [
+            'token' => hash('sha256', $token),
+        ]);
 
         $this->actingAs($owner, 'sanctum')
             ->deleteJson('/api/owner/cashiers/'.$cashier->id)
@@ -155,6 +178,29 @@ class AuthTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_owner_can_reactivate_a_disabled_cashier_account(): void
+    {
+        $owner = User::factory()->create(['username' => 'pemilik']);
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create([
+            'username' => 'kasir-nonaktif',
+            'is_active' => false,
+            'owner_id' => $owner->id,
+        ]);
+
+        $this->actingAs($owner, 'sanctum')
+            ->patchJson('/api/owner/cashiers/'.$cashier->id, [
+                'is_active' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.is_active', true);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $cashier->id,
+            'is_active' => true,
+        ]);
+    }
+
     public function test_database_seeder_creates_owner_and_cashier_accounts(): void
     {
         $this->seed();
@@ -167,12 +213,41 @@ class AuthTest extends TestCase
         ]);
         $this->assertTrue(User::where('username', 'pemilik')->firstOrFail()->hasRole('PEMILIK'));
         $this->assertTrue(User::where('username', 'kasir')->firstOrFail()->hasRole('KASIR'));
+        $this->assertSame(
+            User::where('username', 'pemilik')->value('id'),
+            User::where('username', 'kasir')->value('owner_id'),
+        );
+    }
+
+    public function test_owner_can_only_list_and_manage_their_own_cashiers(): void
+    {
+        $firstOwner = User::factory()->create();
+        $firstOwner->syncRoles(['PEMILIK']);
+        $secondOwner = User::factory()->create();
+        $secondOwner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $firstOwner->id]);
+
+        $this->actingAs($firstOwner, 'sanctum')
+            ->getJson('/api/owner/cashiers')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+
+        $this->actingAs($secondOwner, 'sanctum')
+            ->getJson('/api/owner/cashiers')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->getJson('/api/owner/cashiers/'.$cashier->id)->assertNotFound();
+        $this->patchJson('/api/owner/cashiers/'.$cashier->id, ['name' => 'Diubah'])->assertNotFound();
+        $this->deleteJson('/api/owner/cashiers/'.$cashier->id)->assertNotFound();
     }
 
     public function test_public_registration_creates_an_owner_account(): void
     {
         $this->post('/register', [
             'name' => 'Pemilik Baru',
+            'laundry_name' => 'Laundry Baru',
+            'phone_number' => '+62 812 3456 7890',
             'username' => 'pemilik-baru',
             'email' => 'baru@example.com',
             'password' => 'strong-password',
@@ -182,6 +257,8 @@ class AuthTest extends TestCase
         $user = User::where('username', 'pemilik-baru')->firstOrFail();
 
         $this->assertSame('baru@example.com', $user->email);
+        $this->assertSame('Laundry Baru', $user->laundry_name);
+        $this->assertSame('+62 812 3456 7890', $user->phone_number);
         $this->assertTrue($user->hasRole('PEMILIK'));
         $this->assertTrue(Hash::check('strong-password', $user->password));
     }
@@ -220,6 +297,8 @@ class AuthTest extends TestCase
         $this->get(route('register'))
             ->assertOk()
             ->assertSee('Daftar Pemilik')
+            ->assertSee('name="laundry_name"', false)
+            ->assertSee('name="phone_number"', false)
             ->assertSee('data-password-toggle', false);
 
         $this->get(route('password.request'))

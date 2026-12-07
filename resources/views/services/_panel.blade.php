@@ -50,4 +50,6 @@
             </tbody>
         </table>
     </div>
+
+    @include('services._templates')
 </section>
