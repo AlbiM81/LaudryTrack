@@ -55,18 +55,17 @@
                         <input id="customer_name" name="customer_name" maxlength="255" required>
                     </div>
                     <div class="order-form-field">
-                        <label for="service_type">Jenis layanan</label>
-                        <input id="service_type" name="service_type" maxlength="100" placeholder="Contoh: Cuci Kering" required>
+                        <label for="service_id">Layanan</label>
+                        <select id="service_id" name="service_id" data-order-service required disabled>
+                            <option value="">Memuat layanan...</option>
+                        </select>
                     </div>
                     <div class="order-form-row">
                         <div class="order-form-field">
-                            <label for="weight_kg">Berat (kg)</label>
-                            <input id="weight_kg" name="weight_kg" type="number" min="0.01" step="0.01" required>
+                            <label for="quantity">Jumlah</label>
+                            <input id="quantity" name="quantity" type="number" min="0.01" step="0.01" required>
                         </div>
-                        <div class="order-form-field">
-                            <label for="price_per_kg">Harga per kg (Rp)</label>
-                            <input id="price_per_kg" name="price_per_kg" type="number" min="0" step="0.01" required>
-                        </div>
+                        <p class="order-total-hint" data-order-service-summary aria-live="polite">Pilih layanan untuk melihat harga dan estimasi.</p>
                     </div>
                     <div class="order-form-field">
                         <label for="order_status">Status</label>
@@ -78,7 +77,7 @@
                         </select>
                     </div>
                     <p class="order-total-hint">Total harga dihitung dan divalidasi oleh server.</p>
-                    <button class="button button-primary" type="submit" data-order-submit>Simpan pesanan</button>
+                    <button class="button button-primary" type="submit" data-order-submit disabled>Simpan pesanan</button>
                     <button class="button button-secondary order-cancel-edit" type="button" data-order-cancel-edit hidden>Batal mengubah</button>
                 </form>
             </section>
@@ -121,7 +120,7 @@
                                 <th>Kode order</th>
                                 <th>Pelanggan</th>
                                 <th>Layanan</th>
-                                <th>Berat</th>
+                                <th>Jumlah</th>
                                 <th>Total</th>
                                 <th>Status</th>
                                 <th>Aksi</th>
