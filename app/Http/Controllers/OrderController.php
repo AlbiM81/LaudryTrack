@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderNotification;
 use App\Models\Service;
 use App\Services\OrderNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -81,28 +83,44 @@ class OrderController extends Controller
         $unitPrice = $service ? $service->price : $validated['price_per_kg'];
         $estimatedDays = $service?->estimated_days ?? ($validated['estimated_days'] ?? null);
         $status = $validated['status'] ?? 'menunggu';
+        $customerPhone = $this->normalizePhone($validated['customer_phone']);
 
-        $order = Order::create([
-            'owner_id' => $ownerId,
-            'customer_name' => $validated['customer_name'],
-            'customer_phone' => $this->normalizePhone($validated['customer_phone']),
-            'customer_whatsapp_opt_in' => (bool) ($validated['customer_whatsapp_opt_in'] ?? false),
-            'service_id' => $service?->id,
-            'service_type' => $service?->name ?? $validated['service_type'],
-            'weight_kg' => $quantity,
-            'quantity' => $quantity,
-            'unit' => $service?->unit ?? 'kg',
-            'price_per_kg' => $unitPrice,
-            'unit_price' => $unitPrice,
-            'estimated_days' => $estimatedDays,
-            'estimated_ready_at' => $estimatedDays
-                ? today('Asia/Jakarta')->addDays($estimatedDays)->toDateString()
-                : null,
-            'order_code' => 'ORD-'.Str::ulid(),
-            'total' => $this->calculateTotal($quantity, $unitPrice),
-            'status' => $status,
-            'completed_at' => in_array($status, ['selesai', 'diambil'], true) ? now() : null,
-        ]);
+        $order = DB::transaction(function () use (
+            $ownerId,
+            $validated,
+            $customerPhone,
+            $service,
+            $quantity,
+            $unitPrice,
+            $estimatedDays,
+            $status,
+        ) {
+            $order = Order::create([
+                'owner_id' => $ownerId,
+                'customer_name' => $validated['customer_name'],
+                'customer_phone' => $customerPhone,
+                'customer_whatsapp_opt_in' => (bool) ($validated['customer_whatsapp_opt_in'] ?? false),
+                'service_id' => $service?->id,
+                'service_type' => $service?->name ?? $validated['service_type'],
+                'weight_kg' => $quantity,
+                'quantity' => $quantity,
+                'unit' => $service?->unit ?? 'kg',
+                'price_per_kg' => $unitPrice,
+                'unit_price' => $unitPrice,
+                'estimated_days' => $estimatedDays,
+                'estimated_ready_at' => $estimatedDays
+                    ? today('Asia/Jakarta')->addDays($estimatedDays)->toDateString()
+                    : null,
+                'order_code' => 'ORD-'.Str::ulid(),
+                'total' => $this->calculateTotal($quantity, $unitPrice),
+                'status' => $status,
+                'completed_at' => in_array($status, ['selesai', 'diambil'], true) ? now() : null,
+            ]);
+
+            $this->syncCustomer($ownerId, $validated['customer_name'], $customerPhone);
+
+            return $order;
+        });
 
         $isCompleted = $status === 'selesai';
         $notification = $isCompleted
@@ -205,7 +223,16 @@ class OrderController extends Controller
             $attributes['completed_at'] = null;
         }
 
-        $order->update($attributes);
+        DB::transaction(function () use ($order, $attributes, $ownerId): void {
+            $order->update($attributes);
+
+            if (
+                ($order->customer_phone !== null)
+                && (array_key_exists('customer_name', $attributes) || array_key_exists('customer_phone', $attributes))
+            ) {
+                $this->syncCustomer($ownerId, $order->customer_name, $order->customer_phone);
+            }
+        });
         $contactChanged = $order->customer_phone !== $previousPhone
             || $order->customer_whatsapp_opt_in !== $previousOptIn;
         $notification = null;
@@ -255,6 +282,50 @@ class OrderController extends Controller
         }
 
         return $digits;
+    }
+
+    private function syncCustomer(int $ownerId, string $name, string $phone): void
+    {
+        $normalizedPhone = $this->normalizePhone($phone);
+        $phoneVariants = [
+            $phone,
+            preg_replace('/\D+/', '', $phone),
+            $normalizedPhone,
+            '+'.$normalizedPhone,
+        ];
+
+        if (str_starts_with($normalizedPhone, '62')) {
+            $phoneVariants[] = '0'.substr($normalizedPhone, 2);
+            $phoneVariants[] = '8'.substr($normalizedPhone, 2);
+        }
+
+        $customer = Customer::query()
+            ->where('owner_id', $ownerId)
+            ->whereIn('phone_number', array_unique($phoneVariants))
+            ->first();
+
+        if (! $customer) {
+            $customer = Customer::query()
+                ->where('owner_id', $ownerId)
+                ->get(['id', 'phone_number'])
+                ->first(fn (Customer $candidate): bool => $this->normalizePhone($candidate->phone_number) === $normalizedPhone);
+
+            if ($customer) {
+                $customer = Customer::findOrFail($customer->id);
+            }
+        }
+
+        if ($customer) {
+            $customer->update(['name' => $name, 'phone_number' => $normalizedPhone]);
+
+            return;
+        }
+
+        Customer::create([
+            'owner_id' => $ownerId,
+            'name' => $name,
+            'phone_number' => $normalizedPhone,
+        ]);
     }
 
     private function notificationMessage(string $message, Order $order, ?OrderNotification $notification): string

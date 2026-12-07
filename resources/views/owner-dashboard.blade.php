@@ -16,6 +16,7 @@
                 <a class="is-current" href="#dashboard" aria-current="page" data-dashboard-view-link="dashboard">Dashboard</a>
                 <a href="#orders" data-dashboard-view-link="orders">Pesanan</a>
                 <a href="#services" data-dashboard-view-link="services">Layanan</a>
+                <a href="{{ route('customers.page') }}">Pelanggan</a>
                 <span aria-disabled="true" title="Laporan belum tersedia">Laporan</span>
                 <a href="{{ route('owner.users') }}">Pengguna</a>
             </nav>

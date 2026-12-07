@@ -58,6 +58,12 @@
                 <h2 id="order-form-title">Buat pesanan</h2>
                 <form id="order-form" data-order-form>
                     <div class="order-form-field">
+                        <label for="order-customer-select">Pilih pelanggan tersimpan</label>
+                        <select id="order-customer-select" data-order-customer-select>
+                            <option value="">Pelanggan baru atau isi manual</option>
+                        </select>
+                    </div>
+                    <div class="order-form-field">
                         <label for="customer_name">Nama pelanggan</label>
                         <input id="customer_name" name="customer_name" maxlength="255" required>
                     </div>

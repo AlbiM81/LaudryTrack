@@ -11,6 +11,20 @@ class CustomerTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_customer_management_page_renders(): void
+    {
+        $this->get('/customers')
+            ->assertOk()
+            ->assertSee('data-customers-page', false)
+            ->assertSee('Data Pelanggan')
+            ->assertSee('data-customer-form', false)
+            ->assertSee('data-customer-row-template', false)
+            ->assertSee('data-customers-cashier-nav', false)
+            ->assertSee('data-customers-owner-nav', false)
+            ->assertSee('Pembayaran')
+            ->assertSee(route('customers.page'), false);
+    }
+
     public function test_staff_can_manage_customers(): void
     {
         $owner = $this->createOwner();

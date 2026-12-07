@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Service;
 use App\Models\User;
@@ -81,6 +82,7 @@ class OrderTest extends TestCase
             ->assertSee('name="service_id"', false)
             ->assertSee('name="quantity"', false)
             ->assertSee('name="customer_phone"', false)
+            ->assertSee('data-order-customer-select', false)
             ->assertSee('name="customer_whatsapp_opt_in"', false)
             ->assertSee('data-cashier-late', false)
             ->assertSee('data-order-timeliness', false)
@@ -208,6 +210,45 @@ class OrderTest extends TestCase
 
         $this->assertNotSame($first->json('data.order_code'), $second->json('data.order_code'));
         $this->assertDatabaseCount('orders', 2);
+    }
+
+    public function test_order_customer_details_are_synced_to_the_customer_directory(): void
+    {
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
+        Customer::create([
+            'owner_id' => $owner->id,
+            'name' => 'Nama sebelumnya',
+            'phone_number' => '08123456789',
+        ]);
+
+        $created = $this->actingAs($cashier, 'sanctum')
+            ->postJson('/api/orders', [
+                'customer_name' => 'Siti Aminah',
+                'customer_phone' => '08123456789',
+                'service_type' => 'Cuci Kering',
+                'weight_kg' => 2,
+                'price_per_kg' => 8000,
+            ])
+            ->assertCreated();
+
+        $this->assertDatabaseCount('customers', 1);
+        $this->assertDatabaseHas('customers', [
+            'owner_id' => $owner->id,
+            'name' => 'Siti Aminah',
+            'phone_number' => '628123456789',
+        ]);
+
+        $this->patchJson('/api/orders/'.$created->json('data.id'), [
+            'customer_name' => 'Siti A.',
+        ])->assertOk();
+
+        $this->getJson('/api/customers')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Siti A.')
+            ->assertJsonPath('data.0.phone_number', '628123456789');
     }
 
     public function test_only_staff_can_access_orders_and_invalid_order_values_are_rejected(): void
