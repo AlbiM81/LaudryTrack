@@ -17,6 +17,7 @@
                 <a href="{{ route('owner.dashboard') }}#orders">Pesanan</a>
                 <a href="{{ route('owner.dashboard') }}#services">Layanan</a>
                 <a href="{{ route('customers.page') }}">Pelanggan</a>
+                <a href="{{ route('payments.page') }}">Pembayaran</a>
                 <span aria-disabled="true" title="Laporan belum tersedia">Laporan</span>
                 <a class="is-current" href="{{ route('owner.users') }}" aria-current="page">Pengguna</a>
             </nav>

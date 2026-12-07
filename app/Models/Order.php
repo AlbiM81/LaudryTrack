@@ -28,6 +28,9 @@ class Order extends Model
         'completed_at',
         'total',
         'status',
+        'payment_status',
+        'payment_method',
+        'paid_at',
     ];
 
     protected $hidden = [
@@ -47,6 +50,7 @@ class Order extends Model
             'customer_whatsapp_opt_in' => 'boolean',
             'estimated_ready_at' => 'date:Y-m-d',
             'completed_at' => 'datetime',
+            'paid_at' => 'datetime',
         ];
     }
 

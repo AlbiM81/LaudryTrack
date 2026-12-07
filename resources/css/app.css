@@ -802,6 +802,11 @@ input {
     display: none !important;
 }
 
+[data-payments-page] .cashier-nav[hidden],
+[data-payments-page] .owner-nav[hidden] {
+    display: none !important;
+}
+
 .cashier-nav a:hover {
     background: rgb(255 255 255 / 55%);
 }
@@ -2041,6 +2046,65 @@ input {
 
 .owner-orders-panel {
     scroll-margin-top: 20px;
+}
+
+[data-payments-page] .payment-status-tabs {
+    margin: 0 17px 14px;
+}
+
+.payment-status-badge {
+    display: inline-flex;
+    padding: 4px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.payment-status-paid {
+    background: #eaf7ef;
+    color: #287044;
+}
+
+.payment-status-unpaid {
+    background: #fff3dc;
+    color: #895b11;
+}
+
+.payment-table td small {
+    display: block;
+    margin-top: 4px;
+    color: #74808a;
+    font-size: 0.7rem;
+}
+
+.payment-action-form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 220px;
+}
+
+[data-payments-page] .payment-action-form[hidden] {
+    display: none !important;
+}
+
+.payment-action-form select {
+    min-height: 34px;
+    min-width: 90px;
+    padding: 5px 7px;
+    border: 1px solid #cbd4db;
+    border-radius: 6px;
+    background: #fffdf9;
+    color: #3b4b5c;
+    font: inherit;
+    font-size: 0.72rem;
+}
+
+.payment-action-form .owner-button {
+    min-height: 34px;
+    padding: 5px 8px;
+    font-size: 0.7rem;
 }
 
 @media (max-width: 1050px) {

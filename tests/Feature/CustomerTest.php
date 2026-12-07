@@ -65,6 +65,38 @@ class CustomerTest extends TestCase
         $this->assertDatabaseMissing('customers', ['id' => $customerId]);
     }
 
+    public function test_owner_can_view_but_cannot_manage_customers(): void
+    {
+        $owner = $this->createOwner();
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
+        $customer = $this->actingAs($cashier, 'sanctum')
+            ->postJson('/api/customers', [
+                'name' => 'Siti Aminah',
+                'phone_number' => '08123456789',
+            ])
+            ->assertCreated()
+            ->json('data');
+
+        $this->actingAs($owner, 'sanctum')
+            ->getJson('/api/customers')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $customer['id']);
+        $this->getJson('/api/customers/'.$customer['id'])->assertOk();
+        $this->postJson('/api/customers', [
+            'name' => 'Pelanggan Baru',
+            'phone_number' => '08123456780',
+        ])->assertForbidden();
+        $this->patchJson('/api/customers/'.$customer['id'], ['name' => 'Diubah'])->assertForbidden();
+        $this->deleteJson('/api/customers/'.$customer['id'])->assertForbidden();
+
+        $this->assertDatabaseHas('customers', [
+            'id' => $customer['id'],
+            'name' => 'Siti Aminah',
+            'owner_id' => $owner->id,
+        ]);
+    }
+
     public function test_customer_creation_requires_a_name_and_phone_number(): void
     {
         $owner = $this->createOwner();
