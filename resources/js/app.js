@@ -1389,6 +1389,18 @@ if (cashierDashboard instanceof HTMLElement) {
         const cancelUserButton = ownerUsersPage.querySelector('[data-owner-user-cancel]');
         let editingUserId = null;
 
+        const resetPasswordToggles = () => {
+            userForm.querySelectorAll('[data-password-toggle]').forEach((button) => {
+                const input = document.getElementById(button.dataset.passwordToggle);
+                if (input instanceof HTMLInputElement) {
+                    input.type = 'password';
+                }
+                button.textContent = 'Lihat';
+                button.setAttribute('aria-label', `Tampilkan ${button.dataset.passwordLabel}`);
+                button.setAttribute('aria-pressed', 'false');
+            });
+        };
+
         const request = async (path, method = 'GET', body = null) => {
             const headers = {
                 Accept: 'application/json',
@@ -1433,6 +1445,7 @@ if (cashierDashboard instanceof HTMLElement) {
 
         const resetUserForm = () => {
             userForm.reset();
+            resetPasswordToggles();
             userForm.hidden = true;
             editingUserId = null;
             userForm.elements.password.required = true;
@@ -1444,6 +1457,7 @@ if (cashierDashboard instanceof HTMLElement) {
 
         const editUser = (user) => {
             userForm.reset();
+            resetPasswordToggles();
             editingUserId = user.id;
             userForm.elements.name.value = user.name;
             userForm.elements.username.value = user.username;
@@ -1588,6 +1602,213 @@ if (cashierDashboard instanceof HTMLElement) {
                     await request('/api/auth/logout', 'POST');
                 } catch (error) {
                     showUsersFeedback(error instanceof Error ? error.message : 'Logout gagal.', true);
+                    button.disabled = false;
+                    return;
+                }
+
+                sessionStorage.removeItem(tokenKey);
+                window.location.assign('/login');
+            });
+        }
+    }
+
+    const ownerReportsPage = document.querySelector('[data-owner-reports-page]');
+
+    if (ownerReportsPage instanceof HTMLElement) {
+        const token = sessionStorage.getItem(tokenKey);
+        const feedback = ownerReportsPage.querySelector('[data-owner-reports-feedback]');
+        const reportForm = ownerReportsPage.querySelector('[data-owner-report-form]');
+        const reportStart = ownerReportsPage.querySelector('#owner-report-start');
+        const reportEnd = ownerReportsPage.querySelector('#owner-report-end');
+        const reportTable = ownerReportsPage.querySelector('[data-report-orders]');
+        const currency = new Intl.NumberFormat('id-ID', {
+            style: 'currency',
+            currency: 'IDR',
+            maximumFractionDigits: 0,
+        });
+        const reportDateKey = (date) => {
+            const parts = new Intl.DateTimeFormat('en', {
+                timeZone: 'Asia/Jakarta',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+            }).formatToParts(date);
+            const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+
+            return `${values.year}-${values.month}-${values.day}`;
+        };
+        const reportDateLabel = (value) => {
+            const date = new Date(value);
+
+            if (Number.isNaN(date.getTime())) {
+                return '—';
+            }
+
+            return new Intl.DateTimeFormat('id-ID', {
+                timeZone: 'Asia/Jakarta',
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+            }).format(date);
+        };
+        const statusLabels = {
+            menunggu: 'Menunggu',
+            diproses: 'Diproses',
+            selesai: 'Selesai',
+            diambil: 'Diambil',
+            dibatalkan: 'Dibatalkan',
+        };
+
+        const request = async (path, method = 'GET') => {
+            const response = await fetch(path, {
+                method,
+                headers: {
+                    Accept: 'application/json',
+                    Authorization: `Bearer ${token}`,
+                },
+            });
+            let payload;
+
+            try {
+                payload = await response.json();
+            } catch {
+                throw new Error('Server mengirim respons yang tidak dapat dibaca.');
+            }
+
+            if (response.status === 401) {
+                sessionStorage.removeItem(tokenKey);
+                window.location.assign('/login');
+                throw new Error('Sesi berakhir. Silakan masuk kembali.');
+            }
+
+            if (!response.ok) {
+                throw new Error(payload.message ?? 'Permintaan gagal. Coba lagi.');
+            }
+
+            return payload;
+        };
+
+        const showReportFeedback = (message, isError = false) => {
+            feedback.textContent = message;
+            feedback.classList.toggle('is-error', isError);
+            feedback.classList.toggle('is-success', !isError);
+            feedback.hidden = !message;
+        };
+
+        const renderReport = (orders) => {
+            const startDate = reportStart.value;
+            const endDate = reportEnd.value;
+            if (!startDate || !endDate || startDate > endDate) {
+                showReportFeedback('Rentang tanggal tidak valid. Pastikan tanggal awal tidak melewati tanggal akhir.', true);
+                return;
+            }
+
+            const filteredOrders = orders.filter((order) => {
+                const createdAt = new Date(order.created_at);
+
+                return !Number.isNaN(createdAt.getTime())
+                    && reportDateKey(createdAt) >= startDate
+                    && reportDateKey(createdAt) <= endDate;
+            });
+            const billableOrders = filteredOrders.filter((order) => order.status !== 'dibatalkan');
+            const paidTotal = billableOrders
+                .filter((order) => order.payment_status === 'lunas')
+                .reduce((total, order) => total + Number(order.total), 0);
+            const orderTotal = billableOrders.reduce((total, order) => total + Number(order.total), 0);
+            const unpaidTotal = billableOrders
+                .filter((order) => order.payment_status !== 'lunas')
+                .reduce((total, order) => total + Number(order.total), 0);
+
+            ownerReportsPage.querySelector('[data-report-order-count]').textContent = String(filteredOrders.length);
+            ownerReportsPage.querySelector('[data-report-order-total]').textContent = currency.format(orderTotal);
+            ownerReportsPage.querySelector('[data-report-paid-total]').textContent = currency.format(paidTotal);
+            ownerReportsPage.querySelector('[data-report-unpaid-total]').textContent = currency.format(unpaidTotal);
+            ownerReportsPage.querySelector('[data-report-orders-count]').textContent =
+                `${filteredOrders.length} pesanan · ${reportDateLabel(`${startDate}T00:00:00+07:00`)} – ${reportDateLabel(`${endDate}T00:00:00+07:00`)}`;
+            reportTable.replaceChildren();
+
+            if (filteredOrders.length === 0) {
+                const row = document.createElement('tr');
+                const cell = document.createElement('td');
+                cell.className = 'owner-empty';
+                cell.colSpan = 7;
+                cell.textContent = 'Tidak ada pesanan pada periode ini.';
+                row.append(cell);
+                reportTable.append(row);
+                return;
+            }
+
+            filteredOrders.forEach((order) => {
+                const row = document.createElement('tr');
+                const values = [
+                    reportDateLabel(order.created_at),
+                    order.order_code,
+                    order.customer_name,
+                    order.service_type,
+                    statusLabels[order.status] ?? order.status,
+                    order.payment_status === 'lunas' ? 'Lunas' : 'Belum dibayar',
+                    currency.format(Number(order.total)),
+                ];
+
+                values.forEach((value, index) => {
+                    const cell = document.createElement('td');
+                    cell.dataset.label = ['Tanggal', 'Kode', 'Pelanggan', 'Layanan', 'Status', 'Pembayaran', 'Total'][index];
+                    cell.textContent = value;
+                    row.append(cell);
+                });
+                reportTable.append(row);
+            });
+        };
+
+        let reportOrders = [];
+        const loadReport = async () => {
+            showReportFeedback('');
+            try {
+                const { data: orders } = await request('/api/orders');
+                reportOrders = orders;
+                renderReport(reportOrders);
+            } catch (error) {
+                showReportFeedback(`Laporan gagal dimuat: ${error instanceof Error ? error.message : 'Terjadi kesalahan.'}`, true);
+            }
+        };
+
+        const today = reportDateKey(new Date());
+        reportStart.value = `${today.slice(0, 7)}-01`;
+        reportEnd.value = today;
+        reportForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            renderReport(reportOrders);
+        });
+
+        if (!token) {
+            window.location.assign('/login');
+        } else {
+            request('/api/auth/me')
+                .then(({ user }) => {
+                    const roles = user.roles ?? [];
+
+                    if (!roles.includes('PEMILIK')) {
+                        window.location.replace(roles.includes('KASIR') ? '/dashboard' : '/login');
+                        return;
+                    }
+
+                    ownerReportsPage.querySelector('[data-owner-reports-name]').textContent = user.name;
+                    ownerReportsPage.querySelector('[data-owner-reports-laundry-name]').textContent = user.laundry_name || user.name;
+                    loadReport();
+                })
+                .catch((error) => {
+                    showReportFeedback(`Sesi tidak dapat diperiksa: ${error instanceof Error ? error.message : 'Terjadi kesalahan.'}`, true);
+                });
+
+            ownerReportsPage.querySelector('[data-owner-reports-refresh]').addEventListener('click', loadReport);
+            ownerReportsPage.querySelector('[data-owner-reports-logout]').addEventListener('click', async (event) => {
+                const button = event.currentTarget;
+                button.disabled = true;
+
+                try {
+                    await request('/api/auth/logout', 'POST');
+                } catch (error) {
+                    showReportFeedback(error instanceof Error ? error.message : 'Logout gagal.', true);
                     button.disabled = false;
                     return;
                 }

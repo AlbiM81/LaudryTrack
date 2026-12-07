@@ -18,7 +18,7 @@
                 <a href="{{ route('owner.dashboard') }}#services">Layanan</a>
                 <a href="{{ route('customers.page') }}">Pelanggan</a>
                 <a href="{{ route('payments.page') }}">Pembayaran</a>
-                <span aria-disabled="true" title="Laporan belum tersedia">Laporan</span>
+                <a href="{{ route('owner.reports') }}">Laporan</a>
                 <a class="is-current" href="{{ route('owner.users') }}" aria-current="page">Pengguna</a>
             </nav>
             <div class="owner-profile">
@@ -65,11 +65,17 @@
                         </div>
                         <div class="order-form-field">
                             <label for="owner-user-password">Kata sandi</label>
-                            <input id="owner-user-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+                            <div class="password-control">
+                                <input id="owner-user-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+                                <button class="password-toggle" type="button" data-password-toggle="owner-user-password" data-password-label="kata sandi" aria-label="Tampilkan kata sandi" aria-pressed="false">Lihat</button>
+                            </div>
                         </div>
                         <div class="order-form-field">
                             <label for="owner-user-password-confirmation">Konfirmasi kata sandi</label>
-                            <input id="owner-user-password-confirmation" name="password_confirmation" type="password" autocomplete="new-password" required>
+                            <div class="password-control">
+                                <input id="owner-user-password-confirmation" name="password_confirmation" type="password" autocomplete="new-password" required>
+                                <button class="password-toggle" type="button" data-password-toggle="owner-user-password-confirmation" data-password-label="konfirmasi kata sandi" aria-label="Tampilkan konfirmasi kata sandi" aria-pressed="false">Lihat</button>
+                            </div>
                         </div>
                     </div>
                     <div class="service-form-actions">
