@@ -18,7 +18,7 @@
                 <a href="#services" data-dashboard-view-link="services">Layanan</a>
                 <a href="{{ route('customers.page') }}">Pelanggan</a>
                 <a href="{{ route('payments.page') }}">Pembayaran</a>
-                <span aria-disabled="true" title="Laporan belum tersedia">Laporan</span>
+                <a href="{{ route('owner.reports') }}">Laporan</a>
                 <a href="{{ route('owner.users') }}">Pengguna</a>
             </nav>
             <div class="owner-profile">

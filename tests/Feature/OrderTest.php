@@ -102,6 +102,7 @@ class OrderTest extends TestCase
             ->assertSee('data-owner-late', false)
             ->assertSee('Ketepatan')
             ->assertSee('Pesanan perlu perhatian')
+            ->assertSee(route('owner.reports'), false)
             ->assertSee(route('owner.users'), false)
             ->assertDontSee('data-owner-users', false)
             ->assertSee('data-orders-app', false)
@@ -127,7 +128,21 @@ class OrderTest extends TestCase
             ->assertSee('data-owner-user-new', false)
             ->assertSee('data-owner-users', false)
             ->assertSee('data-owner-user-row-template', false)
+            ->assertSee('data-password-toggle="owner-user-password"', false)
+            ->assertSee('data-password-toggle="owner-user-password-confirmation"', false)
             ->assertSee('Email');
+    }
+
+    public function test_owner_reports_page_renders(): void
+    {
+        $this->get('/owner-reports')
+            ->assertOk()
+            ->assertSee('data-owner-reports-page', false)
+            ->assertSee('Laporan')
+            ->assertSee('data-owner-report-form', false)
+            ->assertSee('name="start_date"', false)
+            ->assertSee('name="end_date"', false)
+            ->assertSee('data-report-orders', false);
     }
 
     public function test_cashier_can_create_read_update_and_cancel_orders(): void
