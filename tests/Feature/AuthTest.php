@@ -78,6 +78,42 @@ class AuthTest extends TestCase
             ->assertOk();
     }
 
+    public function test_web_login_creates_a_session_and_owner_pages_are_server_protected(): void
+    {
+        $owner = User::factory()->create([
+            'username' => 'web-owner',
+            'password' => 'secret-password',
+        ]);
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
+        $cashier->syncRoles(['KASIR']);
+
+        $this->postJson('/session/login', [
+            'username' => 'web-owner',
+            'password' => 'secret-password',
+        ])->assertOk()
+            ->assertJsonPath('user.roles.0', 'PEMILIK');
+
+        $this->get('/owner-reports')->assertOk();
+        $this->get('/owner-dashboard')->assertOk();
+        $this->get('/dashboard')->assertForbidden();
+        $this->postJson('/session/logout')->assertOk();
+        $this->get('/owner-reports')->assertRedirect('/login');
+
+        $this->actingAs($cashier)
+            ->get('/owner-reports')
+            ->assertForbidden();
+        $this->actingAs($cashier)
+            ->get('/owner-users')
+            ->assertForbidden();
+        $this->actingAs($cashier)
+            ->get('/owner-dashboard')
+            ->assertForbidden();
+        $this->actingAs($cashier)
+            ->get('/dashboard')
+            ->assertOk();
+    }
+
     public function test_authenticated_owner_profile_includes_the_laundry_name(): void
     {
         $owner = User::factory()->create(['laundry_name' => 'Laundry Melati']);

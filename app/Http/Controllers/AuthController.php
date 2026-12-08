@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\LoginRequest;
 use App\Models\User;
 use App\Services\AuthService;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -23,6 +24,31 @@ class AuthController extends Controller
         $result['user'] = $this->userPayload($result['user']);
 
         return response()->json($result, 200);
+    }
+
+    public function webLogin(LoginRequest $request): JsonResponse
+    {
+        $result = $this->authService->login(
+            $request->validated('username'),
+            $request->validated('password'),
+        );
+
+        Auth::guard('web')->login($result['user']);
+        $request->session()->regenerate();
+
+        return response()->json([
+            'token' => $result['token'],
+            'user' => $this->userPayload($result['user']),
+        ]);
+    }
+
+    public function webLogout(Request $request): JsonResponse
+    {
+        Auth::guard('web')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return response()->json(['message' => 'Logout berhasil.']);
     }
 
     public function me(Request $request): JsonResponse

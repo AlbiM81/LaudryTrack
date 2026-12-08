@@ -39,9 +39,15 @@ Endpoint tersedia di prefix `/api`:
 - `GET /api/auth/me` mengembalikan user yang sedang login.
 - `POST /api/auth/logout` mencabut token yang sedang digunakan.
 - Rute terlindungi memakai header `Authorization: Bearer <token>`.
+- Antarmuka web menggunakan session Laravel selain token API. Halaman operasional memeriksa autentikasi dan peran di server; halaman Pemilik menolak akses Kasir.
 - Peran dikelola oleh Spatie Permission; Gate `access-owner`, `access-staff`, dan `manage-orders` memeriksa hak akses tanpa middleware role.
 - Pengelolaan akun Kasir tersedia untuk Pemilik melalui `GET/POST /api/owner/cashiers`, `GET/PUT/PATCH/DELETE /api/owner/cashiers/{id}`. `DELETE` menonaktifkan akun dan mencabut seluruh token Kasir.
-- Pesanan tersedia melalui `GET /api/orders` dan `GET /api/orders/{id}` untuk Pemilik/Kasir, serta `POST /api/orders`, `PUT/PATCH /api/orders/{id}`, dan `DELETE /api/orders/{id}` khusus Kasir. DELETE mengubah status menjadi `dibatalkan` agar riwayat tetap tersimpan. `order_code` dibuat otomatis dan unik; `total` dihitung dari berat dikali harga per kg dan tidak menerima nilai dari klien. Halaman untuk mengecek pesanan tersedia di `/orders` setelah login.
+- Pesanan tersedia melalui `GET /api/orders` dan `GET /api/orders/{id}` untuk Pemilik/Kasir, serta `POST /api/orders`, `PUT/PATCH /api/orders/{id}`, dan `DELETE /api/orders/{id}` khusus Kasir. DELETE hanya membatalkan pesanan yang belum selesai agar riwayat tetap tersimpan. `order_code` dibuat otomatis dan unik; total selalu dihitung server dan tidak menerima nilai dari klien. Halaman untuk mengecek pesanan tersedia di `/orders` setelah login.
+- Pesanan dengan katalog layanan dapat berisi satu atau lebih item melalui `items: [{ "service_id": 1, "quantity": 2 }]`. Harga tiap item diambil dari katalog, total dijumlahkan server, dan tanggal estimasi mengikuti layanan dengan estimasi terlama. Format lama `service_id`/`quantity` tetap diterima untuk kompatibilitas.
+- Daftar pesanan, pembayaran, dan laporan menggunakan pagination server-side (25 item per halaman secara default, maksimal 100). Dashboard dan ringkasan pembayaran/laporan memakai agregat server agar angka total tetap mencakup seluruh data, bukan hanya halaman yang sedang ditampilkan.
+- Endpoint ringkasan dashboard tersedia di `GET /api/orders/dashboard`, pembayaran di `GET /api/orders/payments`, dan laporan Pemilik di `GET /api/owner/reports?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD`. Daftar pesanan menerima parameter `page`, `per_page`, `status`, dan `search`.
+- Status mengikuti alur `menunggu` → `diproses` → `selesai` → `diambil`; pesanan hanya dapat dibatalkan sebelum selesai. Setiap perubahan status disimpan sebagai riwayat.
+- Kasir mencatat pembayaran lunas dengan `POST /api/orders/{id}/payment` dan metode `tunai`, `transfer`, atau `qris`. Status dapat diperbarui melalui `PATCH /api/orders/{id}/payment` dengan `status: "lunas"` (serta `method`) atau `status: "belum_dibayar"`. Nominal lunas sama dengan total pesanan.
 
 Pendaftaran Pemilik tersedia di `/register`. Pemulihan kata sandi tersedia di `/forgot-password` dan dikirim melalui email. Untuk pengiriman email sungguhan, atur `MAIL_MAILER=smtp` beserta host, port, username, password, dan pengirim email di environment server. Mailer `log` hanya menulis tautan reset ke log aplikasi.
 

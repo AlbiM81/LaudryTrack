@@ -15,6 +15,8 @@ class TenancyMigrationTest extends TestCase
     public function test_existing_business_data_and_cashiers_are_assigned_to_the_legacy_owner(): void
     {
         $migration = require database_path('migrations/2026_12_10_090000_add_owner_tenancy_to_business_data.php');
+        $indexes = require database_path('migrations/2026_12_10_100000_add_order_listing_indexes.php');
+        $indexes->down();
         $migration->down();
 
         $owner = User::factory()->create(['username' => 'pemilik']);
@@ -54,6 +56,7 @@ class TenancyMigrationTest extends TestCase
         ]);
 
         $migration->up();
+        $indexes->up();
 
         $this->assertDatabaseHas('customers', ['id' => $customerId, 'owner_id' => $owner->id]);
         $this->assertDatabaseHas('services', ['id' => $serviceId, 'owner_id' => $owner->id]);
@@ -64,6 +67,8 @@ class TenancyMigrationTest extends TestCase
     public function test_migration_refuses_legacy_data_without_the_named_owner_before_changing_schema(): void
     {
         $migration = require database_path('migrations/2026_12_10_090000_add_owner_tenancy_to_business_data.php');
+        $indexes = require database_path('migrations/2026_12_10_100000_add_order_listing_indexes.php');
+        $indexes->down();
         $migration->down();
 
         DB::table('customers')->insert([

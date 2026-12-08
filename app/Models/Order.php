@@ -29,6 +29,7 @@ class Order extends Model
         'total',
         'status',
         'payment_status',
+        'payment_amount',
         'payment_method',
         'paid_at',
     ];
@@ -46,6 +47,7 @@ class Order extends Model
             'price_per_kg' => 'decimal:2',
             'unit_price' => 'decimal:2',
             'total' => 'decimal:2',
+            'payment_amount' => 'decimal:2',
             'estimated_days' => 'integer',
             'customer_whatsapp_opt_in' => 'boolean',
             'estimated_ready_at' => 'date:Y-m-d',
@@ -56,16 +58,16 @@ class Order extends Model
 
     public function getIsLateAttribute(): bool
     {
-        if (! $this->estimated_ready_at) {
+        if (
+            ! $this->estimated_ready_at
+            || ! in_array($this->status, ['menunggu', 'diproses'], true)
+        ) {
             return false;
         }
 
-        $referenceDate = in_array($this->status, ['selesai', 'diambil'], true)
-            ? $this->completed_at?->copy()->setTimezone('Asia/Jakarta')->toDateString()
-            : now('Asia/Jakarta')->toDateString();
+        $referenceDate = now('Asia/Jakarta')->toDateString();
 
         return $referenceDate !== null
-            && in_array($this->status, ['menunggu', 'diproses', 'selesai', 'diambil'], true)
             && $referenceDate > $this->estimated_ready_at->toDateString();
     }
 
@@ -82,5 +84,15 @@ class Order extends Model
     public function notifications(): HasMany
     {
         return $this->hasMany(OrderNotification::class);
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class);
+    }
+
+    public function statusHistories(): HasMany
+    {
+        return $this->hasMany(OrderStatusHistory::class)->orderBy('id');
     }
 }
