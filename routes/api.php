@@ -50,12 +50,15 @@ Route::middleware('auth:sanctum')->group(function () {
         ->name('orders.')
         ->controller(OrderController::class)
         ->group(function () {
+            Route::get('/dashboard', 'dashboard')->name('dashboard');
+            Route::get('/payments', 'payments')->name('payments');
             Route::get('/', 'index')->name('index');
             Route::get('/{order}', 'show')->name('show');
             Route::middleware('can:manage-orders')->group(function () {
                 Route::post('/', 'store')->name('store');
                 Route::match(['put', 'patch'], '/{order}', 'update')->name('update');
                 Route::post('/{order}/payment', 'recordPayment')->name('payment');
+                Route::patch('/{order}/payment', 'updatePayment')->name('payment.update');
                 Route::delete('/{order}', 'destroy')->name('destroy');
             });
         });
@@ -71,6 +74,10 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::match(['put', 'patch'], '/{cashier}', 'update')->name('update');
             Route::delete('/{cashier}', 'destroy')->name('destroy');
         });
+
+    Route::middleware('can:access-owner')
+        ->get('/owner/reports', [OrderController::class, 'report'])
+        ->name('owner.reports.data');
 
     Route::get('/owner/check', function () {
         Gate::authorize('access-owner');

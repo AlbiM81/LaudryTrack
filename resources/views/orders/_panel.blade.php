@@ -76,23 +76,27 @@
                         <input name="customer_whatsapp_opt_in" type="checkbox" value="1">
                         <span>Pelanggan setuju menerima pemberitahuan status pesanan melalui WhatsApp (opsional).</span>
                     </label>
-                    <div class="order-form-field">
-                        <label for="service_id">Layanan</label>
-                        <select id="service_id" name="service_id" data-order-service required disabled>
-                            <option value="">Memuat layanan...</option>
-                        </select>
-                    </div>
-                    <div class="order-form-row">
-                        <div class="order-form-field">
-                            <label for="quantity">Jumlah</label>
-                            <input id="quantity" name="quantity" type="number" min="0.01" step="0.01" required>
+                    <div data-order-items>
+                        <div class="order-form-row" data-order-item-row>
+                            <div class="order-form-field">
+                                <label for="service_id">Layanan</label>
+                                <select id="service_id" name="service_id" data-order-service required disabled>
+                                    <option value="">Memuat layanan...</option>
+                                </select>
+                            </div>
+                            <div class="order-form-field">
+                                <label for="quantity">Jumlah</label>
+                                <input id="quantity" name="quantity" data-order-quantity type="number" min="0.01" step="0.01" required>
+                            </div>
+                            <button class="button button-secondary" type="button" data-order-remove-item hidden>Hapus item</button>
                         </div>
-                        <p class="order-total-hint" data-order-service-summary aria-live="polite">Pilih layanan untuk melihat harga dan estimasi.</p>
                     </div>
-                    <div class="order-form-field">
+                    <button class="button button-secondary" type="button" data-order-add-item>+ Tambah layanan</button>
+                    <p class="order-total-hint" data-order-service-summary aria-live="polite">Pilih layanan untuk melihat harga dan estimasi.</p>
+                    <div class="order-form-field" data-order-status-field hidden>
                         <label for="order_status">Status</label>
                         <select id="order_status" name="status">
-                            <option value="menunggu">Menunggu</option>
+                            <option value="menunggu" selected>Menunggu</option>
                             <option value="diproses">Diproses</option>
                             <option value="selesai">Selesai</option>
                             <option value="diambil">Diambil</option>
@@ -156,6 +160,11 @@
                         </tbody>
                     </table>
                 </div>
+                <nav class="orders-status-tabs" aria-label="Halaman daftar pesanan" data-orders-pagination>
+                    <button type="button" data-orders-page-previous disabled>Sebelumnya</button>
+                    <span data-orders-page-label>Halaman 1</span>
+                    <button type="button" data-orders-page-next disabled>Berikutnya</button>
+                </nav>
             </section>
         </div>
 

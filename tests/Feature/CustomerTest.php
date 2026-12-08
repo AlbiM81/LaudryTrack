@@ -13,7 +13,11 @@ class CustomerTest extends TestCase
 
     public function test_customer_management_page_renders(): void
     {
-        $this->get('/customers')
+        $staff = User::factory()->create();
+        $staff->syncRoles(['KASIR']);
+
+        $this->actingAs($staff)
+            ->get('/customers')
             ->assertOk()
             ->assertSee('data-customers-page', false)
             ->assertSee('Data Pelanggan')

@@ -13,6 +13,7 @@ use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class OrderTest extends TestCase
@@ -62,7 +63,11 @@ class OrderTest extends TestCase
 
     public function test_orders_check_page_renders(): void
     {
-        $this->get('/orders')
+        $cashier = User::factory()->create();
+        $cashier->syncRoles(['KASIR']);
+
+        $this->actingAs($cashier)
+            ->get('/orders')
             ->assertOk()
             ->assertSee('data-orders-app', false)
             ->assertSee('Daftar pesanan');
@@ -70,7 +75,11 @@ class OrderTest extends TestCase
 
     public function test_cashier_dashboard_page_renders(): void
     {
-        $this->get('/dashboard')
+        $cashier = User::factory()->create();
+        $cashier->syncRoles(['KASIR']);
+
+        $this->actingAs($cashier)
+            ->get('/dashboard')
             ->assertOk()
             ->assertSee('data-cashier-dashboard', false)
             ->assertSee('Dashboard Kasir')
@@ -94,7 +103,11 @@ class OrderTest extends TestCase
 
     public function test_owner_dashboard_page_renders(): void
     {
-        $this->get('/owner-dashboard')
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+
+        $this->actingAs($owner)
+            ->get('/owner-dashboard')
             ->assertOk()
             ->assertSee('data-owner-dashboard', false)
             ->assertSee('Dashboard Pemilik')
@@ -119,7 +132,11 @@ class OrderTest extends TestCase
 
     public function test_owner_users_page_renders(): void
     {
-        $this->get('/owner-users')
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+
+        $this->actingAs($owner)
+            ->get('/owner-users')
             ->assertOk()
             ->assertSee('data-owner-users-page', false)
             ->assertSee('Daftar akun kasir')
@@ -135,7 +152,11 @@ class OrderTest extends TestCase
 
     public function test_owner_reports_page_renders(): void
     {
-        $this->get('/owner-reports')
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+
+        $this->actingAs($owner)
+            ->get('/owner-reports')
             ->assertOk()
             ->assertSee('data-owner-reports-page', false)
             ->assertSee('Laporan')
@@ -225,6 +246,256 @@ class OrderTest extends TestCase
 
         $this->assertNotSame($first->json('data.order_code'), $second->json('data.order_code'));
         $this->assertDatabaseCount('orders', 2);
+    }
+
+    public function test_orders_index_is_paginated_and_does_not_eager_load_detail_relations(): void
+    {
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
+        $firstOrder = null;
+        foreach (range(1, 3) as $number) {
+            $order = Order::create([
+                'owner_id' => $owner->id,
+                'order_code' => 'ORD-INDEX-'.$number,
+                'customer_name' => "Pelanggan {$number}",
+                'service_type' => 'Cuci Kering',
+                'weight_kg' => 1,
+                'price_per_kg' => 8000,
+                'total' => 8000,
+                'status' => 'menunggu',
+            ]);
+            $firstOrder ??= $order;
+        }
+        $firstOrder->items()->create([
+            'service_name' => 'Cuci Kering',
+            'quantity' => 1,
+            'unit' => 'kg',
+            'unit_price' => 8000,
+            'estimated_days' => 2,
+            'subtotal' => 8000,
+        ]);
+        $firstOrder->statusHistories()->create(['to_status' => 'menunggu']);
+
+        $this->actingAs($cashier, 'sanctum')
+            ->getJson('/api/orders?per_page=2&page=1')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonPath('meta.current_page', 1)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonPath('meta.summary.total', 3)
+            ->assertJsonMissingPath('data.0.items')
+            ->assertJsonMissingPath('data.0.status_histories')
+            ->assertJsonMissingPath('data.0.notifications');
+
+        $this->getJson('/api/orders?per_page=2&page=2')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.current_page', 2);
+
+        $this->getJson('/api/orders?status=menunggu&search=INDEX-2')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.order_code', 'ORD-INDEX-2');
+    }
+
+    public function test_dashboard_endpoint_returns_aggregates_and_bounded_order_lists(): void
+    {
+        $this->travelTo(Carbon::parse('2026-03-10 12:00:00', 'Asia/Jakarta'));
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
+
+        foreach (range(1, 11) as $number) {
+            Order::create([
+                'owner_id' => $owner->id,
+                'order_code' => 'ORD-DASH-'.$number,
+                'customer_name' => "Pelanggan {$number}",
+                'service_type' => 'Cuci Kering',
+                'weight_kg' => 1,
+                'price_per_kg' => 8000,
+                'total' => 8000,
+                'estimated_ready_at' => $number === 1 ? '2026-03-09' : '2026-03-11',
+                'status' => 'menunggu',
+            ]);
+        }
+        Order::create([
+            'owner_id' => $owner->id,
+            'order_code' => 'ORD-DASH-DONE',
+            'customer_name' => 'Selesai',
+            'service_type' => 'Cuci Kering',
+            'weight_kg' => 1,
+            'price_per_kg' => 8000,
+            'total' => 8000,
+            'estimated_ready_at' => '2026-03-09',
+            'status' => 'selesai',
+        ]);
+        Order::create([
+            'owner_id' => $owner->id,
+            'order_code' => 'ORD-DASH-CANCELLED',
+            'customer_name' => 'Batal',
+            'service_type' => 'Cuci Kering',
+            'weight_kg' => 1,
+            'price_per_kg' => 8000,
+            'total' => 8000,
+            'status' => 'dibatalkan',
+        ]);
+
+        $this->actingAs($cashier, 'sanctum')
+            ->getJson('/api/orders/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.active_count', 12)
+            ->assertJsonPath('data.active_total', 96000)
+            ->assertJsonPath('data.late_count', 1)
+            ->assertJsonPath('data.attention_count', 11)
+            ->assertJsonCount(8, 'data.attention_orders')
+            ->assertJsonCount(10, 'data.active_orders')
+            ->assertJsonPath('data.status_counts.menunggu', 11);
+    }
+
+    public function test_owner_report_is_paginated_and_summarized_on_the_server(): void
+    {
+        $this->travelTo(Carbon::parse('2026-03-10 12:00:00', 'Asia/Jakarta'));
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
+        Order::create([
+            'owner_id' => $owner->id,
+            'order_code' => 'ORD-REPORT-PAID',
+            'customer_name' => 'Lunas',
+            'service_type' => 'Cuci Kering',
+            'weight_kg' => 1,
+            'price_per_kg' => 20000,
+            'total' => 20000,
+            'payment_status' => 'lunas',
+            'payment_amount' => 20000,
+            'status' => 'menunggu',
+        ]);
+        Order::create([
+            'owner_id' => $owner->id,
+            'order_code' => 'ORD-REPORT-UNPAID',
+            'customer_name' => 'Belum lunas',
+            'service_type' => 'Cuci Kering',
+            'weight_kg' => 1,
+            'price_per_kg' => 5000,
+            'total' => 5000,
+            'status' => 'menunggu',
+        ]);
+
+        $this->actingAs($owner, 'sanctum')
+            ->getJson('/api/owner/reports?start_date=2026-03-10&end_date=2026-03-10&per_page=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('meta.summary.order_total', 25000)
+            ->assertJsonPath('meta.summary.paid_total', 20000)
+            ->assertJsonPath('meta.summary.unpaid_total', 5000);
+
+        $this->actingAs($cashier, 'sanctum')
+            ->getJson('/api/owner/reports?start_date=2026-03-10&end_date=2026-03-10')
+            ->assertForbidden();
+    }
+
+    public function test_order_can_contain_multiple_service_items_and_uses_the_longest_estimate(): void
+    {
+        $this->travelTo(Carbon::parse('2026-03-01 18:00:00', 'UTC'));
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
+        $quickService = Service::create([
+            'owner_id' => $owner->id,
+            'name' => 'Cuci Kering',
+            'price' => 8000,
+            'unit' => 'kg',
+            'estimated_days' => 2,
+        ]);
+        $slowService = Service::create([
+            'owner_id' => $owner->id,
+            'name' => 'Cuci Sepatu',
+            'price' => 25000,
+            'unit' => 'pasang',
+            'estimated_days' => 5,
+        ]);
+
+        $created = $this->actingAs($cashier, 'sanctum')
+            ->postJson('/api/orders', [
+                'customer_name' => 'Dina',
+                'customer_phone' => '08123456789',
+                'items' => [
+                    ['service_id' => $quickService->id, 'quantity' => 2],
+                    ['service_id' => $slowService->id, 'quantity' => 1],
+                ],
+            ])
+            ->assertCreated()
+            ->assertJsonCount(2, 'data.items')
+            ->assertJsonPath('data.total', '41000.00')
+            ->assertJsonPath('data.estimated_days', 5)
+            ->assertJsonPath('data.estimated_ready_at', '2026-03-07')
+            ->assertJsonPath('data.status_histories.0.to_status', 'menunggu');
+
+        $this->assertDatabaseCount('order_items', 2);
+        $this->assertDatabaseHas('orders', [
+            'id' => $created->json('data.id'),
+            'total' => '41000.00',
+        ]);
+    }
+
+    public function test_order_status_transitions_are_restricted_and_logged(): void
+    {
+        $owner = User::factory()->create();
+        $owner->syncRoles(['PEMILIK']);
+        $cashier = User::factory()->create(['owner_id' => $owner->id]);
+        $order = $this->actingAs($cashier, 'sanctum')
+            ->postJson('/api/orders', [
+                'customer_name' => 'Ayu',
+                'customer_phone' => '08123456789',
+                'service_type' => 'Cuci Kering',
+                'weight_kg' => 1,
+                'price_per_kg' => 8000,
+            ])
+            ->assertCreated()
+            ->json('data');
+
+        $this->patchJson('/api/orders/'.$order['id'], ['status' => 'selesai'])
+            ->assertUnprocessable();
+        $this->patchJson('/api/orders/'.$order['id'], ['status' => 'diproses'])
+            ->assertOk()
+            ->assertJsonPath('data.status_histories.1.from_status', 'menunggu')
+            ->assertJsonPath('data.status_histories.1.to_status', 'diproses');
+        $this->patchJson('/api/orders/'.$order['id'], ['status' => 'menunggu'])
+            ->assertUnprocessable();
+
+        $this->patchJson('/api/orders/'.$order['id'], ['status' => 'selesai'])
+            ->assertOk()
+            ->assertJsonPath('data.status_histories.2.to_status', 'selesai');
+        $this->patchJson('/api/orders/'.$order['id'], ['status' => 'diambil'])
+            ->assertOk()
+            ->assertJsonPath('data.status_histories.3.to_status', 'diambil');
+    }
+
+    public function test_completed_and_cancelled_orders_are_not_considered_late(): void
+    {
+        $this->travelTo(Carbon::parse('2026-03-10 12:00:00', 'Asia/Jakarta'));
+        foreach (['menunggu', 'diproses', 'selesai', 'diambil', 'dibatalkan'] as $status) {
+            $order = Order::create([
+                'order_code' => 'ORD-'.Str::ulid(),
+                'customer_name' => 'Pelanggan',
+                'service_type' => 'Cuci Kering',
+                'weight_kg' => 1,
+                'price_per_kg' => 8000,
+                'estimated_ready_at' => '2026-03-09',
+                'completed_at' => in_array($status, ['selesai', 'diambil'], true) ? now() : null,
+                'total' => 8000,
+                'status' => $status,
+            ]);
+
+            $this->assertSame(
+                in_array($status, ['menunggu', 'diproses'], true),
+                $order->is_late,
+                "Unexpected lateness for {$status}.",
+            );
+        }
     }
 
     public function test_order_customer_details_are_synced_to_the_customer_directory(): void
@@ -467,6 +738,7 @@ class OrderTest extends TestCase
             ])
             ->assertCreated();
 
+        $this->patchJson('/api/orders/'.$created->json('data.id'), ['status' => 'diproses'])->assertOk();
         $this->patchJson('/api/orders/'.$created->json('data.id'), ['status' => 'selesai'])
             ->assertOk()
             ->assertJsonPath('data.notifications.0.event', 'completed')
@@ -488,6 +760,7 @@ class OrderTest extends TestCase
             'price_per_kg' => 10000,
         ])->assertCreated();
 
+        $this->patchJson('/api/orders/'.$withoutConsent->json('data.id'), ['status' => 'diproses'])->assertOk();
         $this->patchJson('/api/orders/'.$withoutConsent->json('data.id'), ['status' => 'selesai'])
             ->assertOk()
             ->assertJsonPath('data.notifications', []);

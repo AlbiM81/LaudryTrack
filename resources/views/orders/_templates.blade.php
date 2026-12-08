@@ -35,6 +35,22 @@
     <option value="" data-name data-price data-unit data-estimated-days></option>
 </template>
 
+<template data-order-item-template>
+    <div class="order-form-row" data-order-item-row>
+        <div class="order-form-field">
+            <label>Layanan</label>
+            <select data-order-service required disabled>
+                <option value="">Memuat layanan...</option>
+            </select>
+        </div>
+        <div class="order-form-field">
+            <label>Jumlah</label>
+            <input data-order-quantity type="number" min="0.01" step="0.01" required>
+        </div>
+        <button class="button button-secondary" type="button" data-order-remove-item>Hapus item</button>
+    </div>
+</template>
+
 <template data-order-legacy-service-option-template>
     <option value="legacy" data-name data-price data-unit data-estimated-days></option>
 </template>

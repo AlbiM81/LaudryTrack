@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#f3efe7">
     <title>Pembayaran - LaundryTrack</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -23,7 +24,7 @@
                 <a href="/owner-dashboard#services">Layanan</a>
                 <a href="{{ route('customers.page') }}">Pelanggan</a>
                 <a class="is-current" href="{{ route('payments.page') }}" aria-current="page">Pembayaran</a>
-                <span aria-disabled="true" title="Laporan belum tersedia">Laporan</span>
+                <a href="{{ route('owner.reports') }}">Laporan</a>
                 <a href="/owner-users">Pengguna</a>
             </nav>
             <div class="cashier-profile">
@@ -38,7 +39,7 @@
                 <div>
                     <span class="cashier-role">PEMBAYARAN</span>
                     <h1>Daftar Pembayaran</h1>
-                    <p>Catat pembayaran lunas dan pantau tagihan pesanan.</p>
+                    <p>Perbarui status lunas atau belum dibayar pada pesanan.</p>
                 </div>
                 <div class="owner-heading-actions">
                     <button class="owner-refresh" type="button" data-payments-refresh>Muat ulang</button>
@@ -91,7 +92,7 @@
                                 <th>Total</th>
                                 <th>Status</th>
                                 <th>Metode</th>
-                                <th>Dibayar</th>
+                                <th>Nominal dibayar</th>
                                 <th>Aksi</th>
                             </tr>
                         </thead>
@@ -100,6 +101,11 @@
                         </tbody>
                     </table>
                 </div>
+                <nav class="orders-status-tabs" aria-label="Halaman pembayaran" data-payments-pagination>
+                    <button type="button" data-payments-page-previous disabled>Sebelumnya</button>
+                    <span data-payments-page-label>Halaman 1</span>
+                    <button type="button" data-payments-page-next disabled>Berikutnya</button>
+                </nav>
             </section>
         </main>
 
@@ -114,7 +120,10 @@
                 <td data-label="Total" data-payment-total></td>
                 <td data-label="Status"><span class="payment-status-badge" data-payment-status></span></td>
                 <td data-label="Metode" data-payment-method></td>
-                <td data-label="Dibayar" data-payment-paid-at></td>
+                <td data-label="Nominal dibayar">
+                    <span data-payment-amount></span>
+                    <small data-payment-paid-at></small>
+                </td>
                 <td data-label="Aksi">
                     <form class="payment-action-form" data-payment-form>
                         <select name="method" aria-label="Metode pembayaran" required data-payment-method-select>

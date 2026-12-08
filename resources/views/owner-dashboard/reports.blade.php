@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#f3efe7">
     <title>Laporan - LaundryTrack</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -110,6 +111,11 @@
                         </tbody>
                     </table>
                 </div>
+                <nav class="orders-status-tabs" aria-label="Halaman laporan" data-report-pagination>
+                    <button type="button" data-report-page-previous disabled>Sebelumnya</button>
+                    <span data-report-page-label>Halaman 1</span>
+                    <button type="button" data-report-page-next disabled>Berikutnya</button>
+                </nav>
             </section>
         </main>
     </div>
