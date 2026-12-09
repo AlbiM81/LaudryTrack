@@ -773,6 +773,10 @@ class OrderTest extends TestCase
 
     public function test_overdue_command_creates_only_one_reminder_per_order(): void
     {
+        Config::set('services.whatsapp.phone_number_id', null);
+        Config::set('services.whatsapp.access_token', null);
+        Http::preventStrayRequests();
+
         $this->travelTo(Carbon::parse('2026-03-01 18:00:00', 'UTC'));
         $owner = User::factory()->create();
         $owner->syncRoles(['PEMILIK']);
