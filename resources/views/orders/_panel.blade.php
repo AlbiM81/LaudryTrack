@@ -160,7 +160,7 @@
                         </tbody>
                     </table>
                 </div>
-                <nav class="orders-status-tabs" aria-label="Halaman daftar pesanan" data-orders-pagination>
+                <nav class="orders-status-tabs orders-pagination" aria-label="Halaman daftar pesanan" data-orders-pagination>
                     <button type="button" data-orders-page-previous disabled>Sebelumnya</button>
                     <span data-orders-page-label>Halaman 1</span>
                     <button type="button" data-orders-page-next disabled>Berikutnya</button>

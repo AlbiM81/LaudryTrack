@@ -26,7 +26,9 @@ class CustomerTest extends TestCase
             ->assertSee('data-customers-cashier-nav', false)
             ->assertSee('data-customers-owner-nav', false)
             ->assertSee('Pembayaran')
-            ->assertSee(route('customers.page'), false);
+            ->assertSee(route('customers.page'), false)
+            ->assertSee(route('owner.reports'), false)
+            ->assertDontSee('Laporan belum tersedia');
     }
 
     public function test_staff_can_manage_customers(): void

@@ -70,7 +70,8 @@ class OrderTest extends TestCase
             ->get('/orders')
             ->assertOk()
             ->assertSee('data-orders-app', false)
-            ->assertSee('Daftar pesanan');
+            ->assertSee('Daftar pesanan')
+            ->assertSee('orders-pagination', false);
     }
 
     public function test_cashier_dashboard_page_renders(): void
@@ -163,7 +164,8 @@ class OrderTest extends TestCase
             ->assertSee('data-owner-report-form', false)
             ->assertSee('name="start_date"', false)
             ->assertSee('name="end_date"', false)
-            ->assertSee('data-report-orders', false);
+            ->assertSee('data-report-orders', false)
+            ->assertSee('orders-pagination', false);
     }
 
     public function test_cashier_can_create_read_update_and_cancel_orders(): void

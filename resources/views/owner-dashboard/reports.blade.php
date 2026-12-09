@@ -111,7 +111,7 @@
                         </tbody>
                     </table>
                 </div>
-                <nav class="orders-status-tabs" aria-label="Halaman laporan" data-report-pagination>
+                <nav class="orders-status-tabs orders-pagination" aria-label="Halaman laporan" data-report-pagination>
                     <button type="button" data-report-page-previous disabled>Sebelumnya</button>
                     <span data-report-page-label>Halaman 1</span>
                     <button type="button" data-report-page-next disabled>Berikutnya</button>

@@ -24,7 +24,7 @@
                 <a href="/owner-dashboard#services">Layanan</a>
                 <a class="is-current" href="{{ route('customers.page') }}" aria-current="page">Pelanggan</a>
                 <a href="{{ route('payments.page') }}">Pembayaran</a>
-                <span aria-disabled="true" title="Laporan belum tersedia">Laporan</span>
+                <a href="{{ route('owner.reports') }}">Laporan</a>
                 <a href="/owner-users">Pengguna</a>
             </nav>
             <div class="cashier-profile">
