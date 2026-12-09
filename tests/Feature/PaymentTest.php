@@ -25,6 +25,7 @@ class PaymentTest extends TestCase
             ->assertSee('Belum dibayar')
             ->assertSee('Lunas')
             ->assertSee(route('owner.reports'), false)
+            ->assertSee('orders-pagination', false)
             ->assertSee('Tunai')
             ->assertSee('Transfer')
             ->assertSee('QRIS');

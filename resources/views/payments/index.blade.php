@@ -101,7 +101,7 @@
                         </tbody>
                     </table>
                 </div>
-                <nav class="orders-status-tabs" aria-label="Halaman pembayaran" data-payments-pagination>
+                <nav class="orders-status-tabs orders-pagination" aria-label="Halaman pembayaran" data-payments-pagination>
                     <button type="button" data-payments-page-previous disabled>Sebelumnya</button>
                     <span data-payments-page-label>Halaman 1</span>
                     <button type="button" data-payments-page-next disabled>Berikutnya</button>
